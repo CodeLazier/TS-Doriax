@@ -1,0 +1,61 @@
+{
+  "name": "create-doriax-tstl",
+  "version": "0.3.0",
+  "description": "Create a Doriax TypeScriptToLua workspace with VS Code tasks, launch configurations and an editor setup plugin",
+  "keywords": [
+    "doriax",
+    "typescript",
+    "typescript-to-lua",
+    "tstl",
+    "lua",
+    "game-engine",
+    "scaffold",
+    "editor-extension"
+  ],
+  "homepage": "https://github.com/CodeLazier/TS-Doriax",
+  "bugs": {
+    "url": "https://github.com/CodeLazier/TS-Doriax/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CodeLazier/TS-Doriax.git"
+  },
+  "author": "Doriax Engine contributors",
+  "license": "MIT",
+  "type": "commonjs",
+  "bin": {
+    "create-doriax-tstl": "scripts/create_project.mjs"
+  },
+  "files": [
+    "LICENSE",
+    "scripts/create_project.mjs",
+    "scripts/copy_module.mjs",
+    "scripts/clean.mjs",
+    "scripts/sync_project.mjs",
+    "scripts/sync_typings.mjs",
+    "src/doriax_tstl.d.ts",
+    "src/doriax_tstl.lua",
+    "editor-plugin/TS-Doriax/doriax-plugin.yaml",
+    "editor-plugin/TS-Doriax/editor/main.lua",
+    "editor-plugin/TS-Doriax/README.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "sync-typings": "node scripts/sync_typings.mjs",
+    "build": "tstl && node scripts/copy_module.mjs",
+    "watch": "tstl --watch",
+    "clean": "node scripts/clean.mjs",
+    "sync-project": "node scripts/sync_project.mjs",
+    "create-project": "node scripts/create_project.mjs"
+  },
+  "devDependencies": {
+    "typescript": "6.0.2",
+    "typescript-to-lua": "1.37.5"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
