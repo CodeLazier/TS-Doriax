@@ -313,25 +313,45 @@ node scripts/make_github_repo.mjs `
 ### 脚本写法
 
 ```ts
-import { RegisterEngineEvent, Scene, type LuaScript } from "./doriax_tstl";
+import { RegisterEngineEvent, Scene, Object, type LuaScript, Engine } from './doriax_tstl'
 
-class MyScript implements LuaScript {
-    scene!: Scene;
-    entity!: number;
+class Box implements LuaScript {
+    scene!: Scene
+    entity!: number
 
-    speed = 10;
-    isActive = true;
+    speed = 10
+    isActive = true
 
+    properties = {
+        speed: {
+            name: 'speed',
+            displayName: 'Speed',
+            type: 'int',
+            default: 300,
+        },
+
+        isActive: {
+            name: 'isActive',
+            displayName: 'Is Active',
+            type: 'bool',
+            default: true,
+        },
+    }
+    obj!: Object
+    r: number = 0
     init() {
-        RegisterEngineEvent(this, "onUpdate");
+        RegisterEngineEvent(this, 'onUpdate')
+        this.obj = new Object(this.scene, this.entity)
     }
 
     onUpdate() {
-        if (!this.isActive) return;
+        if (!this.isActive) return
+        this.obj.setRotation(0, this.r, 0)
+        this.r += Engine.deltatime * this.speed
     }
 }
 
-export = new MyScript();
+export = new Box()
 ```
 
 使用 `implements LuaScript`，不要使用 `extends LuaScript`。
@@ -632,25 +652,45 @@ node scripts/make_github_repo.mjs `
 ### Script shape
 
 ```ts
-import { RegisterEngineEvent, Scene, type LuaScript } from "./doriax_tstl";
+import { RegisterEngineEvent, Scene, Object, type LuaScript, Engine } from './doriax_tstl'
 
-class MyScript implements LuaScript {
-    scene!: Scene;
-    entity!: number;
+class Box implements LuaScript {
+    scene!: Scene
+    entity!: number
 
-    speed = 10;
-    isActive = true;
+    speed = 10
+    isActive = true
 
+    properties = {
+        speed: {
+            name: 'speed',
+            displayName: 'Speed',
+            type: 'int',
+            default: 300,
+        },
+
+        isActive: {
+            name: 'isActive',
+            displayName: 'Is Active',
+            type: 'bool',
+            default: true,
+        },
+    }
+    obj!: Object
+    r: number = 0
     init() {
-        RegisterEngineEvent(this, "onUpdate");
+        RegisterEngineEvent(this, 'onUpdate')
+        this.obj = new Object(this.scene, this.entity)
     }
 
     onUpdate() {
-        if (!this.isActive) return;
+        if (!this.isActive) return
+        this.obj.setRotation(0, this.r, 0)
+        this.r += Engine.deltatime * this.speed
     }
 }
 
-export = new MyScript();
+export = new Box()
 ```
 
 Use `implements LuaScript`, never `extends LuaScript`.
