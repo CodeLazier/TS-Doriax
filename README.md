@@ -36,7 +36,7 @@ Plugins → TS-Doriax
 点击：
 
 ```text
-Install TSTL environment
+Install TS dev environment
 ```
 
 插件会在后台自动获取 TSTL 包、创建 `ts` 工作区、安装依赖。
@@ -150,7 +150,7 @@ TSTL 输出也写入该目录。
 点击：
 
 ```text
-Install TSTL environment
+Install TS dev environment
 ```
 
 即可重新生成。完成后 Output 窗口会显示醒目的：
@@ -356,7 +356,7 @@ Open Doriax, then:
 Plugins → TS-Doriax
 ```
 
-Click **Install TSTL environment**. The plugin fetches this package
+Click **Install TS dev environment**. The plugin fetches this package
 automatically in the background.
 
 ### Install the package directly (optional)
@@ -467,7 +467,7 @@ With either option unchecked, output goes to the project root and that engine
 directory is left unchanged. If the current directory is not `.`, the window
 shows a warning.
 
-Press **Install TSTL environment**. No package setup is needed. When it finishes, the Output
+Press **Install TS dev environment**. No package setup is needed. When it finishes, the Output
 window shows a prominent:
 
 ```text
