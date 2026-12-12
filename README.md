@@ -39,7 +39,7 @@ Plugins → TS-Doriax
 Install TSTL environment
 ```
 
-插件会在后台自动获取 TSTL 包、创建 `tstl` 工作区、安装依赖。
+插件会在后台自动获取 TSTL 包、创建 `ts` 工作区、安装依赖。
 
 ### 直接使用包（可选）
 
@@ -57,7 +57,7 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
 直接运行包时只创建 TSTL 工作区，不安装编辑器插件：
 
 - 检查或创建 Doriax 项目骨架
-- 生成 `tstl` TSTL 工作区
+- 生成 `ts` TSTL 工作区
 - 生成 VS Code `tasks.json`、`launch.json`、`settings.json`
 - 安装依赖
 
@@ -70,7 +70,7 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
 MyGame/
   project.yaml
   scripts/
-  tstl/
+  ts/
     package.json
     tsconfig.json
     src/
@@ -86,7 +86,7 @@ MyGame/
       extensions.json
 ```
 
-打开 VS Code 的 `tstl` 文件夹即可开发。
+打开 VS Code 的 `ts` 文件夹即可开发。
 
 `TSTL: watch` 配置了：
 
@@ -122,6 +122,7 @@ Plugins → TS-Doriax
 插件窗口可配置：
 
 - Project
+- TS project folder name（默认 `ts`）
 - Advanced: TSTL installer command（默认折叠）
 - Doriax editor
 - Use assets directory（默认勾选）
@@ -133,12 +134,15 @@ Plugins → TS-Doriax
 - Install dependencies
 - Build after install（默认关闭）
 
+**TS project folder name** 只改变生成目录的名称，默认 `ts`。改为其他名字不会影响
+TSTL 功能、Lua 输出或编辑器读取脚本。
+
 默认勾选 **Use scripts Lua directory** 时，插件通过编辑器动作
 `set_project_asset_dirs` 把项目 Lua directory 设为 `scripts`，目录不存在时自动创建，
 TSTL 输出也写入该目录。
 
 默认勾选 **Use assets directory** 时，同一动作把资产目录设为 `assets`。
-这样导出只包含 `assets/` 和 `scripts/`，不会把 `tstl/` 转译目录打进最终成品。
+这样导出只包含 `assets/` 和 `scripts/`，不会把 `ts/` 转译目录打进最终成品。
 
 取消对应勾选时，目录写入项目根目录，插件不修改引擎对应目录；如果当前目录不是
 `.`，窗口会显示警告文字。
@@ -162,6 +166,7 @@ TS-Doriax: TSTL environment created successfully
 
 ```text
 --project <dir>       目标 Doriax 项目，必填
+--ts-folder <name>    TS 工作区目录名，默认 ts
 --lua-dir <dir>       Lua 输出目录，默认 scripts；用 . 输出到项目根目录
 --editor <exe>        doriax-editor.exe 路径
 --debug               开启 sourceMap / sourceMapTraceback
@@ -369,7 +374,7 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
   create-doriax-tstl --project C:\path\to\MyGame
 ```
 
-The command creates or checks a Doriax project, writes the `tstl` workspace,
+The command creates or checks a Doriax project, writes the `ts` workspace,
 generates VS Code task/launch/settings files and installs dependencies. It does
 not install the editor plugin.
 
@@ -382,7 +387,7 @@ created. Open it once in the Doriax editor to generate the default scene.
 MyGame/
   project.yaml
   scripts/
-  tstl/
+  ts/
     package.json
     tsconfig.json
     src/
@@ -398,7 +403,7 @@ MyGame/
       extensions.json
 ```
 
-Open the `tstl` folder in VS Code.
+Open the `ts` folder in VS Code.
 
 `TSTL: watch` uses:
 
@@ -434,6 +439,7 @@ Plugins → TS-Doriax
 The window configures:
 
 - Project
+- TS project folder name (default `ts`)
 - Advanced: TSTL installer command (collapsed by default)
 - Doriax editor
 - Use assets directory (checked by default)
@@ -445,12 +451,16 @@ The window configures:
 - Install dependencies
 - Build after install (off by default)
 
+**TS project folder name** only changes the generated workspace directory name;
+the default is `ts`. Other values do not affect TSTL behavior, Lua output or the
+editor's script loading.
+
 With **Use scripts Lua directory** checked, the plugin calls the editor action
 `set_project_asset_dirs` to set the project Lua directory to `scripts`, creates
 the directory when missing, and writes generated Lua there.
 
 With **Use assets directory** checked, the same action sets the assets root to
-`assets`. Exports then ship only `assets/` and `scripts/`, so the `tstl/`
+`assets`. Exports then ship only `assets/` and `scripts/`, so the `ts/`
 translation sources are not copied into the final build.
 
 With either option unchecked, output goes to the project root and that engine
@@ -472,6 +482,7 @@ does not currently expose the running executable path directly.
 
 ```text
 --project <dir>       target Doriax project (required)
+--ts-folder <name>    TS workspace folder name, default ts
 --lua-dir <dir>       Lua output directory, default scripts; use . for project root
 --editor <exe>        doriax-editor.exe for launch.json
 --debug               enable sourceMap / sourceMapTraceback

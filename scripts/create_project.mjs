@@ -32,6 +32,7 @@ function valueAfter(flag) {
 const projectArg = valueAfter("--project") || valueAfter("-p");
 const editorArg = valueAfter("--editor");
 const luaDirArg = valueAfter("--lua-dir");
+const tsFolderArg = valueAfter("--ts-folder") || "ts";
 const installCommand = valueAfter("--install-command");
 const buildCommand = valueAfter("--build-command");
 const shouldOpen = args.includes("--open");
@@ -39,8 +40,20 @@ const debug = args.includes("--debug");
 const install = !args.includes("--no-install");
 const build = install && args.includes("--build");
 
+function validFolderName(name) {
+    return name !== ""
+        && name !== "."
+        && name !== ".."
+        && basename(name) === name
+        && !/[\\/:*?"<>|]/.test(name);
+}
+
 if (!projectArg) {
-    console.error("Usage: create-doriax-tstl --project <Doriax project> [--lua-dir <scripts|.>] [--editor <doriax-editor.exe>] [--debug] [--open] [--no-install] [--build] [--pm <npm|pnpm|yarn|bun>] [--install-command <command>] [--build-command <command>]");
+    console.error("Usage: create-doriax-tstl --project <Doriax project> [--ts-folder <name>] [--lua-dir <scripts|.>] [--editor <doriax-editor.exe>] [--debug] [--open] [--no-install] [--build] [--pm <npm|pnpm|yarn|bun>] [--install-command <command>] [--build-command <command>]");
+    process.exit(2);
+}
+if (!validFolderName(tsFolderArg)) {
+    console.error(`Invalid TS project folder name: ${tsFolderArg}`);
     process.exit(2);
 }
 
@@ -77,7 +90,7 @@ function luaDirFor(root) {
 }
 
 const luaDir = luaDirArg === undefined ? luaDirFor(project) : resolve(project, luaDirArg);
-const toolDir = join(project, "tstl");
+const toolDir = join(project, tsFolderArg);
 if (existsSync(toolDir) && statSync(toolDir).isDirectory()) {
     console.error(`TSTL workspace already exists: ${toolDir}`);
     process.exit(1);
@@ -376,7 +389,7 @@ npm run build
 
 ## VS Code
 
-Open this \`tstl\` folder. The \`TSTL: watch\` task is configured with
+Open this \`${tsFolderArg}\` folder. The \`TSTL: watch\` task is configured with
 \`runOn: folderOpen\`. VS Code asks once whether to allow automatic tasks;
 choose Allow. \`task.allowAutomaticTasks\` is a User setting, not a workspace
 setting. It writes:
@@ -397,7 +410,7 @@ with \`--project ${project}\`. If that path is wrong, edit
 ## Files
 
 \`\`\`text
-tstl/
+${tsFolderArg}/
   package.json
   tsconfig.json
   src/
@@ -478,7 +491,7 @@ if (!install) {
 console.log("  Add a TypeScript script under src/, then run:");
 console.log(`    ${packageManager} run build`);
 console.log("");
-console.log("Then open the tstl folder in VS Code.");
+console.log(`Then open the ${tsFolderArg} folder in VS Code.`);
 
 if (shouldOpen) {
     const child = spawn(process.env.VSCODE_BIN || "code", [toolDir], {
