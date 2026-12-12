@@ -124,6 +124,8 @@ Plugins → TS-Doriax
 - Project
 - Advanced: TSTL installer command（默认折叠）
 - Doriax editor
+- Use assets directory（默认勾选）
+- Assets directory（默认 `assets`）
 - Use scripts Lua directory（默认勾选）
 - Lua directory（默认 `scripts`）
 - Package manager
@@ -135,8 +137,11 @@ Plugins → TS-Doriax
 `set_project_asset_dirs` 把项目 Lua directory 设为 `scripts`，目录不存在时自动创建，
 TSTL 输出也写入该目录。
 
-取消勾选时，TSTL 输出写入项目根目录，插件不修改引擎的 Lua directory。如果当前
-Lua directory 不是 `.`，窗口会显示警告文字。
+默认勾选 **Use assets directory** 时，同一动作把资产目录设为 `assets`。
+这样导出只包含 `assets/` 和 `scripts/`，不会把 `tstl/` 转译目录打进最终成品。
+
+取消对应勾选时，目录写入项目根目录，插件不修改引擎对应目录；如果当前目录不是
+`.`，窗口会显示警告文字。
 
 点击：
 
@@ -431,6 +436,8 @@ The window configures:
 - Project
 - Advanced: TSTL installer command (collapsed by default)
 - Doriax editor
+- Use assets directory (checked by default)
+- Assets directory (default `assets`)
 - Use scripts Lua directory (checked by default)
 - Lua directory (default `scripts`)
 - Package manager
@@ -442,9 +449,13 @@ With **Use scripts Lua directory** checked, the plugin calls the editor action
 `set_project_asset_dirs` to set the project Lua directory to `scripts`, creates
 the directory when missing, and writes generated Lua there.
 
-With it unchecked, generated Lua goes to the project root and the engine Lua
-directory is left unchanged. If the current Lua directory is not `.`, the
-window shows a warning.
+With **Use assets directory** checked, the same action sets the assets root to
+`assets`. Exports then ship only `assets/` and `scripts/`, so the `tstl/`
+translation sources are not copied into the final build.
+
+With either option unchecked, output goes to the project root and that engine
+directory is left unchanged. If the current directory is not `.`, the window
+shows a warning.
 
 Press **Install TSTL environment**. No package setup is needed. When it finishes, the Output
 window shows a prominent:
