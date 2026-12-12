@@ -37,8 +37,12 @@ The editor plugin is a separate repository:
 https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
 ```
 
-The scaffold clones it into `<project>/plugins/TS-Doriax`; use
-`--no-editor-plugin` to skip it.
+Install the plugin first; the package does not install it:
+
+```powershell
+git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
+  <project>/plugins/TS-Doriax
+```
 
 ## 2. Create the GitHub repository
 
@@ -111,7 +115,7 @@ git push
 For reproducible installs, use a tag or commit:
 
 ```text
-github:CodeLazier/TS-Doriax#v0.3.1
+github:CodeLazier/TS-Doriax#v0.3.2
 ```
 
 ## Optional: GitHub Release tarball
@@ -121,15 +125,15 @@ A release asset works too:
 ```powershell
 cd C:\work\create-doriax-tstl
 npm pack
-gh release create v0.3.1 `
-  .\create-doriax-tstl-0.3.1.tgz `
-  --title "create-doriax-tstl 0.3.1"
+gh release create v0.3.2 `
+  .\create-doriax-tstl-0.3.2.tgz `
+  --title "create-doriax-tstl 0.3.2"
 ```
 
 Install:
 
 ```powershell
-npm exec --yes --package=https://github.com/CodeLazier/TS-Doriax/releases/download/v0.3.1/create-doriax-tstl-0.3.1.tgz -- `
+npm exec --yes --package=https://github.com/CodeLazier/TS-Doriax/releases/download/v0.3.2/create-doriax-tstl-0.3.2.tgz -- `
   create-doriax-tstl --project C:\path\to\MyGame
 ```
 

@@ -4,7 +4,7 @@
 
 ```text
 name:        create-doriax-tstl
-version:     0.3.1
+version:     0.3.2
 license:     MIT
 visibility:  public
 node:        >=18
@@ -66,7 +66,7 @@ https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
 Expected tarball:
 
 ```text
-create-doriax-tstl-0.3.1.tgz
+create-doriax-tstl-0.3.2.tgz
 package size:   ~46 KB
 unpacked size:  ~250 KB
 entry count:    10
@@ -113,7 +113,7 @@ npm create doriax-tstl@latest -- --project C:\path\to\TestGame
 
 - [ ] npm account and login work
 - [ ] package name is available
-- [ ] version `0.3.1` is the intended first release
+- [ ] version `0.3.2` is the intended first release
 - [ ] repository/homepage URLs are correct
 - [ ] `LICENSE` copyright holder is correct
 - [ ] README describes the current UI/menu name `TS-Doriax`

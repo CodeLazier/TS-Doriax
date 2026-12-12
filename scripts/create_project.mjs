@@ -34,15 +34,13 @@ const editorArg = valueAfter("--editor");
 const luaDirArg = valueAfter("--lua-dir");
 const installCommand = valueAfter("--install-command");
 const buildCommand = valueAfter("--build-command");
-const pluginRepo = valueAfter("--plugin-repo") || "https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git";
 const shouldOpen = args.includes("--open");
 const debug = args.includes("--debug");
 const install = !args.includes("--no-install");
 const build = install && args.includes("--build");
-const withEditorPlugin = !args.includes("--no-editor-plugin");
 
 if (!projectArg) {
-    console.error("Usage: create-doriax-tstl --project <Doriax project> [--lua-dir <scripts|.>] [--editor <doriax-editor.exe>] [--debug] [--open] [--no-install] [--build] [--no-editor-plugin] [--plugin-repo <url>] [--pm <npm|pnpm|yarn|bun>] [--install-command <command>] [--build-command <command>]");
+    console.error("Usage: create-doriax-tstl --project <Doriax project> [--lua-dir <scripts|.>] [--editor <doriax-editor.exe>] [--debug] [--open] [--no-install] [--build] [--pm <npm|pnpm|yarn|bun>] [--install-command <command>] [--build-command <command>]");
     process.exit(2);
 }
 
@@ -99,26 +97,6 @@ if (!existsSync(sourceDeclarations) || !existsSync(sourceModule)) {
 copyFileSync(sourceDeclarations, join(toolDir, "src", "doriax_tstl.d.ts"));
 copyFileSync(sourceModule, join(toolDir, "src", "doriax_tstl.lua"));
 
-if (withEditorPlugin) {
-    const pluginTarget = join(project, "plugins", "TS-Doriax");
-    if (!existsSync(pluginTarget)) {
-        mkdirSync(join(project, "plugins"), { recursive: true });
-        const clone = spawnSync("git", [
-            "clone",
-            "--depth",
-            "1",
-            pluginRepo,
-            pluginTarget,
-        ], { stdio: "inherit" });
-        if (clone.error || clone.status !== 0) {
-            console.warn(`Could not install the TS-Doriax editor plugin from ${pluginRepo}.`);
-            console.warn(`Install it manually with: git clone ${pluginRepo} "${pluginTarget}"`);
-        } else {
-            rmSync(join(pluginTarget, ".git"), { recursive: true, force: true });
-            console.log(`Installed editor plugin: ${pluginTarget}`);
-        }
-    }
-}
 
 function rel(from, to) {
     return relative(from, to).split(sep).join("/");
@@ -372,26 +350,6 @@ writeFileSync(join(toolDir, ".vscode", "extensions.json"), JSON.stringify({
     recommendations: ["ms-vscode.cpptools"],
 }, null, 2) + "\n");
 
-const editorPluginSection = withEditorPlugin
-    ? `## Editor plugin
-
-\`TS-Doriax\` was cloned from the editor plugin repository into:
-
-\`\`\`text
-${join(project, "plugins", "TS-Doriax")}
-\`\`\`
-
-Trust the project when the editor asks, then use:
-
-\`\`\`text
-Plugins → TS-Doriax
-\`\`\`
-
-When generation finishes, the Doriax Output window shows a prominent
-\`TS-Doriax: TSTL environment created successfully\` banner.
-
-`
-    : "";
 
 writeFileSync(join(toolDir, "README.md"), `# Doriax TSTL workspace
 
@@ -436,7 +394,7 @@ ${editor}
 with \`--project ${project}\`. If that path is wrong, edit
 \`doriax.tstl.editor\` in \`.vscode/settings.json\`.
 
-${editorPluginSection}## Files
+## Files
 
 \`\`\`text
 tstl/

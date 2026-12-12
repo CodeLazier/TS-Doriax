@@ -2,11 +2,12 @@
 
 中文 | [English](#english)
 
-Doriax TypeScriptToLua（TSTL）开发环境脚手架。编辑器插件位于独立仓库
-`TS-Doriax-Editro-Plugin`。
+Doriax TypeScriptToLua（TSTL）安装器。正常使用时用户只需要安装独立编辑器插件
+`TS-Doriax-Editro-Plugin`，插件会自动获取这个包。
 
-A Doriax TypeScriptToLua (TSTL) workspace scaffold. The editor extension lives
-in the separate `TS-Doriax-Editro-Plugin` repository.
+A Doriax TypeScriptToLua (TSTL) installer. Normal users only install the
+separate `TS-Doriax-Editro-Plugin` editor extension; the plugin fetches this
+package automatically.
 
 - TSTL package: <https://github.com/CodeLazier/TS-Doriax>
 - Editor plugin: <https://github.com/CodeLazier/TS-Doriax-Editro-Plugin>
@@ -17,27 +18,47 @@ in the separate `TS-Doriax-Editro-Plugin` repository.
 
 ## 中文说明
 
-### 一键创建 TSTL 环境
+### 推荐安装：从编辑器插件开始
 
-直接从 GitHub 运行，不需要发布到 npm：
+用户不需要安装或理解 TSTL 包，只需要插件。
+
+```powershell
+git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
+  <project>/plugins/TS-Doriax
+```
+
+然后打开 Doriax：
+
+```text
+Plugins → TS-Doriax
+```
+
+点击：
+
+```text
+Install TSTL environment
+```
+
+插件会在后台自动获取 TSTL 包、创建 `tstl` 工作区、安装依赖。
+
+### 直接使用包（可选）
 
 ```powershell
 npx --yes github:CodeLazier/TS-Doriax --project C:\path\to\MyGame
 ```
 
-也可以：
+或：
 
 ```powershell
 npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
   create-doriax-tstl --project C:\path\to\MyGame
 ```
 
-默认会自动：
+直接运行包时只创建 TSTL 工作区，不安装编辑器插件：
 
 - 检查或创建 Doriax 项目骨架
 - 生成 `tstl` TSTL 工作区
 - 生成 VS Code `tasks.json`、`launch.json`、`settings.json`
-- 从独立插件仓库克隆 `TS-Doriax` 编辑器插件
 - 安装依赖
 
 如果项目目录没有 `project.yaml`，会生成最小项目骨架。之后用 Doriax
@@ -48,8 +69,6 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
 ```text
 MyGame/
   project.yaml
-  plugins/
-    TS-Doriax/
   scripts/
   tstl/
     package.json
@@ -79,24 +98,20 @@ VS Code 会询问是否允许自动任务，选择允许。
 
 ### 编辑器插件
 
-插件仓库：
+插件是用户入口，位于独立仓库：
 
 ```text
 https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
 ```
 
-脚手架默认从该仓库克隆到：
-
-```text
-<project>/plugins/TS-Doriax
-```
-
-也可以手动：
+安装到项目：
 
 ```powershell
 git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
   <project>/plugins/TS-Doriax
 ```
+
+或安装到 Doriax 插件库。
 
 插件安装后菜单位置：
 
@@ -107,7 +122,7 @@ Plugins → TS-Doriax
 插件窗口可配置：
 
 - Project
-- CLI command
+- Advanced: TSTL installer command（默认折叠）
 - Doriax editor
 - Use scripts Lua directory（默认勾选）
 - Lua directory（默认 `scripts`）
@@ -126,7 +141,7 @@ Lua directory 不是 `.`，窗口会显示警告文字。
 点击：
 
 ```text
-Generate TSTL workspace
+Install TSTL environment
 ```
 
 即可重新生成。完成后 Output 窗口会显示醒目的：
@@ -148,8 +163,6 @@ TS-Doriax: TSTL environment created successfully
 --open                完成后打开 VS Code
 --no-install          只生成文件
 --build               安装后执行一次构建（默认关闭）
---no-editor-plugin    不安装 TS-Doriax 插件
---plugin-repo <url>   编辑器插件仓库地址
 --pm <npm|pnpm|yarn|bun>
 --install-command <command>
 --build-command <command>
@@ -202,8 +215,8 @@ Doriax 引擎侧 lldebugger 支持仍在准备中。不要在脚本构造函数�
 
 ### 从 Doriax 引擎生成最新声明
 
-声明文件必须从 **Doriax 引擎源码仓库**生成，不是从 `TS-Doriax`
-插件包生成。
+声明文件必须从 **Doriax 引擎源码仓库**生成，不是从发布的 `TS-Doriax`
+包生成。
 
 需要：
 
@@ -319,7 +332,26 @@ export = new MyScript();
 
 ## English
 
-### Create a TSTL workspace
+### Recommended: start with the editor plugin
+
+Users do not need to install or understand the TSTL package. Install the plugin
+first:
+
+```powershell
+git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
+  <project>/plugins/TS-Doriax
+```
+
+Open Doriax, then:
+
+```text
+Plugins → TS-Doriax
+```
+
+Click **Install TSTL environment**. The plugin fetches this package
+automatically in the background.
+
+### Install the package directly (optional)
 
 Run directly from GitHub; no npm package publication is required:
 
@@ -335,8 +367,8 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
 ```
 
 The command creates or checks a Doriax project, writes the `tstl` workspace,
-generates VS Code task/launch/settings files, clones the `TS-Doriax` editor
-plugin from its separate repository and installs dependencies.
+generates VS Code task/launch/settings files and installs dependencies. It does
+not install the editor plugin.
 
 If the target has no `project.yaml`, a minimal Doriax project skeleton is
 created. Open it once in the Doriax editor to generate the default scene.
@@ -346,8 +378,6 @@ created. Open it once in the Doriax editor to generate the default scene.
 ```text
 MyGame/
   project.yaml
-  plugins/
-    TS-Doriax/
   scripts/
   tstl/
     package.json
@@ -383,18 +413,14 @@ Repository:
 https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
 ```
 
-The scaffold clones it into:
-
-```text
-<project>/plugins/TS-Doriax
-```
-
-Manual install:
+Install it into a project:
 
 ```powershell
 git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
   <project>/plugins/TS-Doriax
 ```
+
+Or into the Doriax plugin library.
 
 Menu:
 
@@ -405,7 +431,7 @@ Plugins → TS-Doriax
 The window configures:
 
 - Project
-- CLI command
+- Advanced: TSTL installer command (collapsed by default)
 - Doriax editor
 - Use scripts Lua directory (checked by default)
 - Lua directory (default `scripts`)
@@ -422,7 +448,7 @@ With it unchecked, generated Lua goes to the project root and the engine Lua
 directory is left unchanged. If the current Lua directory is not `.`, the
 window shows a warning.
 
-Press **Generate TSTL workspace** to regenerate. When it finishes, the Output
+Press **Install TSTL environment**. No package setup is needed. When it finishes, the Output
 window shows a prominent:
 
 ```text
@@ -443,8 +469,6 @@ does not currently expose the running executable path directly.
 --open                open VS Code after setup
 --no-install          create files only
 --build               build once after install (off by default)
---no-editor-plugin    skip the TS-Doriax editor plugin
---plugin-repo <url>   editor plugin repository URL
 --pm <npm|pnpm|yarn|bun>
 --install-command <command>
 --build-command <command>
