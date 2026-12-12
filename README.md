@@ -356,6 +356,17 @@ export = new Box()
 
 使用 `implements LuaScript`，不要使用 `extends LuaScript`。
 
+TypeScript 不支持运算符重载，向量运算使用声明中的方法：
+
+```ts
+const sum = a.add(b)
+const diff = a.sub(b)
+const scaled = a.scale(2)
+const multiplied = a.mul(2)
+const divided = a.div(2)
+const negated = a.negate()
+```
+
 ---
 
 ## English
@@ -694,6 +705,18 @@ export = new Box()
 ```
 
 Use `implements LuaScript`, never `extends LuaScript`.
+
+TypeScript has no operator overloading. Vector arithmetic uses the declared
+methods:
+
+```ts
+const sum = a.add(b)
+const diff = a.sub(b)
+const scaled = a.scale(2)
+const multiplied = a.mul(2)
+const divided = a.div(2)
+const negated = a.negate()
+```
 
 ---
 

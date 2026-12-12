@@ -5324,6 +5324,12 @@ export class Vector2 {
     crossProduct(rkVector: Vector2): number;
     normalizedCopy(): Vector2;
     reflect(normal: Vector2): Vector2;
+    add(v: Vector2): Vector2;
+    sub(v: Vector2): Vector2;
+    mul(v: Vector2 | number): Vector2;
+    scale(factor: number): Vector2;
+    div(factor: number): Vector2;
+    negate(): Vector2;
 }
 
 /** @customConstructor Vector3 */
@@ -5360,6 +5366,12 @@ export class Vector3 {
     makeCeil(v: Vector3): void;
     perpendicular(): Vector3;
     reflect(normal: Vector3): Vector3;
+    add(v: Vector3): Vector3;
+    sub(v: Vector3): Vector3;
+    mul(v: Vector3 | number): Vector3;
+    scale(factor: number): Vector3;
+    div(factor: number): Vector3;
+    negate(): Vector3;
 }
 
 /** @customConstructor Vector4 */
@@ -5387,6 +5399,12 @@ export class Vector4 {
     moveTowards(target: Vector4, maxDistanceDelta: number): Vector4;
     lerp(target: Vector4, t: number): Vector4;
     isNaN(): boolean;
+    add(v: Vector4): Vector4;
+    sub(v: Vector4): Vector4;
+    mul(v: Vector4 | number): Vector4;
+    scale(factor: number): Vector4;
+    div(factor: number): Vector4;
+    negate(): Vector4;
 }
 
 /** @customConstructor Water */
