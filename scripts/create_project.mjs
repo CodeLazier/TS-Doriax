@@ -9,10 +9,10 @@
  */
 import {
     copyFileSync,
-    cpSync,
     existsSync,
     mkdirSync,
     readFileSync,
+    rmSync,
     statSync,
     writeFileSync,
 } from "node:fs";
@@ -31,16 +31,18 @@ function valueAfter(flag) {
 
 const projectArg = valueAfter("--project") || valueAfter("-p");
 const editorArg = valueAfter("--editor");
+const luaDirArg = valueAfter("--lua-dir");
 const installCommand = valueAfter("--install-command");
 const buildCommand = valueAfter("--build-command");
+const pluginRepo = valueAfter("--plugin-repo") || "https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git";
 const shouldOpen = args.includes("--open");
 const debug = args.includes("--debug");
 const install = !args.includes("--no-install");
-const build = install && !args.includes("--no-build");
+const build = install && args.includes("--build");
 const withEditorPlugin = !args.includes("--no-editor-plugin");
 
 if (!projectArg) {
-    console.error("Usage: create-doriax-tstl --project <Doriax project> [--editor <doriax-editor.exe>] [--debug] [--open] [--no-install] [--no-build] [--no-editor-plugin] [--pm <npm|pnpm|yarn|bun>] [--install-command <command>] [--build-command <command>]");
+    console.error("Usage: create-doriax-tstl --project <Doriax project> [--lua-dir <scripts|.>] [--editor <doriax-editor.exe>] [--debug] [--open] [--no-install] [--build] [--no-editor-plugin] [--plugin-repo <url>] [--pm <npm|pnpm|yarn|bun>] [--install-command <command>] [--build-command <command>]");
     process.exit(2);
 }
 
@@ -49,6 +51,7 @@ const projectYaml = join(project, "project.yaml");
 if (!existsSync(projectYaml)) {
     mkdirSync(project, { recursive: true });
     const name = basename(project).replace(/"/g, '\\"');
+    const initialLuaDir = luaDirArg === undefined ? "scripts" : luaDirArg;
     writeFileSync(projectYaml, `name: "${name}"
 canvasWidth: 1280
 canvasHeight: 720
@@ -60,7 +63,7 @@ windowMode: windowed
 windowWidth: 1280
 windowHeight: 720
 windowResizable: true
-luaDir: scripts
+luaDir: ${initialLuaDir}
 scenes: []
 `);
     console.log(`Created Doriax project skeleton: ${project}`);
@@ -72,10 +75,10 @@ function luaDirFor(root) {
         const value = match[1].trim().replace(/^["']|["']$/g, "");
         if (value) return resolve(root, value);
     }
-    return join(root, "lua");
+    return root;
 }
 
-const luaDir = luaDirFor(project);
+const luaDir = luaDirArg === undefined ? luaDirFor(project) : resolve(project, luaDirArg);
 const toolDir = join(project, "tstl");
 if (existsSync(toolDir) && statSync(toolDir).isDirectory()) {
     console.error(`TSTL workspace already exists: ${toolDir}`);
@@ -97,12 +100,23 @@ copyFileSync(sourceDeclarations, join(toolDir, "src", "doriax_tstl.d.ts"));
 copyFileSync(sourceModule, join(toolDir, "src", "doriax_tstl.lua"));
 
 if (withEditorPlugin) {
-    const pluginSource = join(toolRoot, "editor-plugin", "TS-Doriax");
     const pluginTarget = join(project, "plugins", "TS-Doriax");
-    if (existsSync(pluginSource) && !existsSync(pluginTarget)) {
+    if (!existsSync(pluginTarget)) {
         mkdirSync(join(project, "plugins"), { recursive: true });
-        cpSync(pluginSource, pluginTarget, { recursive: true });
-        console.log(`Installed editor plugin: ${pluginTarget}`);
+        const clone = spawnSync("git", [
+            "clone",
+            "--depth",
+            "1",
+            pluginRepo,
+            pluginTarget,
+        ], { stdio: "inherit" });
+        if (clone.error || clone.status !== 0) {
+            console.warn(`Could not install the TS-Doriax editor plugin from ${pluginRepo}.`);
+            console.warn(`Install it manually with: git clone ${pluginRepo} "${pluginTarget}"`);
+        } else {
+            rmSync(join(pluginTarget, ".git"), { recursive: true, force: true });
+            console.log(`Installed editor plugin: ${pluginTarget}`);
+        }
     }
 }
 
@@ -196,46 +210,6 @@ writeFileSync(join(toolDir, "tsconfig.json"), JSON.stringify({
     exclude: ["node_modules"],
 }, null, 2) + "\n");
 
-writeFileSync(join(toolDir, "src", "Box.ts"), `import { Object, RegisterEngineEvent, Scene, type LuaScript } from "./doriax_tstl";
-
-class BoxScript implements LuaScript {
-    scene!: Scene;
-    entity!: number;
-
-    speed = 10;
-    isActive = true;
-
-    properties = {
-        speed: {
-            name: "speed",
-            displayName: "Speed",
-            type: "Int",
-            default: 10,
-        },
-        isActive: {
-            name: "isActive",
-            displayName: "Is Active",
-            type: "Bool",
-            default: true,
-        },
-    };
-
-    obj?: Object;
-
-    init() {
-        RegisterEngineEvent(this, "onUpdate");
-        this.obj = new Object(this.scene, this.entity);
-    }
-
-    onUpdate() {
-        if (!this.isActive) return;
-        this.obj?.setRotation(0, 1, 0);
-    }
-}
-
-export = new BoxScript();
-`);
-
 writeFileSync(join(toolDir, "scripts", "copy_module.mjs"), `#!/usr/bin/env node
 import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -254,7 +228,7 @@ function luaDir(root) {
             if (value) return join(root, value);
         }
     }
-    return join(root, "lua");
+    return root;
 }
 
 mkdirSync(luaDir(project), { recursive: true });
@@ -286,7 +260,7 @@ function luaDir(root) {
             if (value) return join(root, value);
         }
     }
-    return join(root, "lua");
+    return root;
 }
 
 function removeMaps(directory) {
@@ -401,7 +375,7 @@ writeFileSync(join(toolDir, ".vscode", "extensions.json"), JSON.stringify({
 const editorPluginSection = withEditorPlugin
     ? `## Editor plugin
 
-\`TS-Doriax\` was installed in:
+\`TS-Doriax\` was cloned from the editor plugin repository into:
 
 \`\`\`text
 ${join(project, "plugins", "TS-Doriax")}
@@ -412,6 +386,9 @@ Trust the project when the editor asks, then use:
 \`\`\`text
 Plugins → TS-Doriax
 \`\`\`
+
+When generation finishes, the Doriax Output window shows a prominent
+\`TS-Doriax: TSTL environment created successfully\` banner.
 
 `
     : "";
@@ -431,6 +408,11 @@ No Python is required. The checked-in declarations are ready to use.
 \`\`\`powershell
 cd ${toolDir}
 npm install
+\`\`\`
+
+Add a TypeScript script under \`src\`, then build:
+
+\`\`\`powershell
 npm run build
 \`\`\`
 
@@ -454,21 +436,15 @@ ${editor}
 with \`--project ${project}\`. If that path is wrong, edit
 \`doriax.tstl.editor\` in \`.vscode/settings.json\`.
 
-Attach the generated script in the Doriax editor:
-
-\`\`\`text
-${join(luaDir, "Box.lua")}
-\`\`\`
-
 ${editorPluginSection}## Files
 
 \`\`\`text
 tstl/
   package.json
   tsconfig.json
-  src/Box.ts
-  src/doriax_tstl.d.ts
-  src/doriax_tstl.lua
+  src/
+    doriax_tstl.d.ts
+    doriax_tstl.lua
   scripts/copy_module.mjs
   scripts/clean.mjs
   .vscode/settings.json
@@ -521,7 +497,7 @@ if (install) {
         console.error(`Dependency install failed. Run "${installCommand || `${packageManager} install`}" in ${toolDir}.`);
         process.exitCode = 1;
     } else if (build) {
-        console.log("Building starter script...");
+        console.log("Building TypeScript scripts...");
         const buildResult = buildCommand
             ? runShellCommand(toolDir, buildCommand)
             : runPackageManager(toolDir, "run", "build");
@@ -541,9 +517,8 @@ console.log(`  cd "${toolDir}"`);
 if (!install) {
     console.log(`  ${packageManager} install`);
 }
-if (!install || !build) {
-    console.log(`  ${packageManager} run build`);
-}
+console.log("  Add a TypeScript script under src/, then run:");
+console.log(`    ${packageManager} run build`);
 console.log("");
 console.log("Then open the tstl folder in VS Code.");
 

@@ -4,7 +4,7 @@
 
 ```text
 name:        create-doriax-tstl
-version:     0.3.0
+version:     0.3.1
 license:     MIT
 visibility:  public
 node:        >=18
@@ -48,9 +48,6 @@ Expected package contents:
 LICENSE
 README.md
 package.json
-editor-plugin/TS-Doriax/doriax-plugin.yaml
-editor-plugin/TS-Doriax/editor/main.lua
-editor-plugin/TS-Doriax/README.md
 scripts/clean.mjs
 scripts/copy_module.mjs
 scripts/create_project.mjs
@@ -60,13 +57,19 @@ src/doriax_tstl.d.ts
 src/doriax_tstl.lua
 ```
 
+The editor plugin is not part of this package. It lives in:
+
+```text
+https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
+```
+
 Expected tarball:
 
 ```text
-create-doriax-tstl-0.3.0.tgz
+create-doriax-tstl-0.3.1.tgz
 package size:   ~46 KB
-unpacked size:  ~255 KB
-entry count:    13
+unpacked size:  ~250 KB
+entry count:    10
 ```
 
 ## Publish
@@ -110,7 +113,7 @@ npm create doriax-tstl@latest -- --project C:\path\to\TestGame
 
 - [ ] npm account and login work
 - [ ] package name is available
-- [ ] version `0.3.0` is the intended first release
+- [ ] version `0.3.1` is the intended first release
 - [ ] repository/homepage URLs are correct
 - [ ] `LICENSE` copyright holder is correct
 - [ ] README describes the current UI/menu name `TS-Doriax`

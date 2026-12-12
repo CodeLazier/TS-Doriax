@@ -2,13 +2,14 @@
 
 中文 | [English](#english)
 
-Doriax TypeScriptToLua（TSTL）开发环境脚手架，同时提供编辑器插件
-`TS-Doriax`。
+Doriax TypeScriptToLua（TSTL）开发环境脚手架。编辑器插件位于独立仓库
+`TS-Doriax-Editro-Plugin`。
 
-A Doriax TypeScriptToLua (TSTL) workspace scaffold with the `TS-Doriax`
-editor extension.
+A Doriax TypeScriptToLua (TSTL) workspace scaffold. The editor extension lives
+in the separate `TS-Doriax-Editro-Plugin` repository.
 
-- GitHub: <https://github.com/CodeLazier/TS-Doriax>
+- TSTL package: <https://github.com/CodeLazier/TS-Doriax>
+- Editor plugin: <https://github.com/CodeLazier/TS-Doriax-Editro-Plugin>
 - Package: `create-doriax-tstl`
 - License: MIT
 
@@ -36,9 +37,8 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
 - 检查或创建 Doriax 项目骨架
 - 生成 `tstl` TSTL 工作区
 - 生成 VS Code `tasks.json`、`launch.json`、`settings.json`
-- 复制 `TS-Doriax` 编辑器插件
+- 从独立插件仓库克隆 `TS-Doriax` 编辑器插件
 - 安装依赖
-- 编译初始脚本
 
 如果项目目录没有 `project.yaml`，会生成最小项目骨架。之后用 Doriax
 编辑器打开一次即可生成默认场景。
@@ -55,7 +55,6 @@ MyGame/
     package.json
     tsconfig.json
     src/
-      Box.ts
       doriax_tstl.d.ts
       doriax_tstl.lua
     scripts/
@@ -80,6 +79,25 @@ VS Code 会询问是否允许自动任务，选择允许。
 
 ### 编辑器插件
 
+插件仓库：
+
+```text
+https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
+```
+
+脚手架默认从该仓库克隆到：
+
+```text
+<project>/plugins/TS-Doriax
+```
+
+也可以手动：
+
+```powershell
+git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
+  <project>/plugins/TS-Doriax
+```
+
 插件安装后菜单位置：
 
 ```text
@@ -91,10 +109,19 @@ Plugins → TS-Doriax
 - Project
 - CLI command
 - Doriax editor
+- Use scripts Lua directory（默认勾选）
+- Lua directory（默认 `scripts`）
 - Package manager
 - Source maps
 - Install dependencies
-- Build starter script
+- Build after install（默认关闭）
+
+默认勾选 **Use scripts Lua directory** 时，插件通过编辑器动作
+`set_project_asset_dirs` 把项目 Lua directory 设为 `scripts`，目录不存在时自动创建，
+TSTL 输出也写入该目录。
+
+取消勾选时，TSTL 输出写入项目根目录，插件不修改引擎的 Lua directory。如果当前
+Lua directory 不是 `.`，窗口会显示警告文字。
 
 点击：
 
@@ -102,7 +129,11 @@ Plugins → TS-Doriax
 Generate TSTL workspace
 ```
 
-即可重新生成。
+即可重新生成。完成后 Output 窗口会显示醒目的：
+
+```text
+TS-Doriax: TSTL environment created successfully
+```
 
 编辑器路径会优先从项目的 `.vscode/launch.json` 自动检测，也可以手动填写或点击
 **Detect editor**。
@@ -111,12 +142,14 @@ Generate TSTL workspace
 
 ```text
 --project <dir>       目标 Doriax 项目，必填
+--lua-dir <dir>       Lua 输出目录，默认 scripts；用 . 输出到项目根目录
 --editor <exe>        doriax-editor.exe 路径
 --debug               开启 sourceMap / sourceMapTraceback
 --open                完成后打开 VS Code
 --no-install          只生成文件
---no-build            安装依赖但不首次构建
+--build               安装后执行一次构建（默认关闭）
 --no-editor-plugin    不安装 TS-Doriax 插件
+--plugin-repo <url>   编辑器插件仓库地址
 --pm <npm|pnpm|yarn|bun>
 --install-command <command>
 --build-command <command>
@@ -167,11 +200,67 @@ Doriax 引擎侧 lldebugger 支持仍在准备中。不要在脚本构造函数�
 
 客户使用不需要 Python。
 
-Python 仅用于维护者从引擎源码重新生成声明：
+### 从 Doriax 引擎生成最新声明
+
+声明文件必须从 **Doriax 引擎源码仓库**生成，不是从 `TS-Doriax`
+插件包生成。
+
+需要：
+
+```text
+Doriax 引擎源码
+  engine/core/script/binding/
+  engine/core/
+  generate_api_suggestions.py
+  generate_tstl_declarations.py
+  tstl/
+```
+
+步骤：
 
 ```powershell
+# 1. 进入引擎仓库里的 tstl 目录
+cd C:\path\to\doriax\tstl
+
+# 2. 安装 Node 依赖
+npm install
+
+# 3. 重新生成声明
 npm run sync-typings
 ```
+
+`npm run sync-typings` 会：
+
+```text
+generate_api_suggestions.py
+  engine/core/script/binding
+  -> .generated/header/engine_api_suggestions.h
+  -> .generated/overlay/lua-api/doriax.lua
+
+generate_tstl_declarations.py
+  -> tstl/src/doriax_tstl.d.ts
+  -> tstl/src/doriax_tstl.lua
+```
+
+生成后检查：
+
+```powershell
+git diff -- tstl/src/doriax_tstl.d.ts tstl/src/doriax_tstl.lua
+npm run build
+```
+
+说明：
+
+- Python 3 只在重新生成声明时需要。
+- 如果 `python` 不在 PATH：
+
+```powershell
+$env:PYTHON = "C:\path\to\python.exe"
+npm run sync-typings
+```
+
+- `doriax_tstl.d.ts` 和 `doriax_tstl.lua` 是生成文件，不要手工修改。
+- 独立 `TS-Doriax` 仓库不包含 Python 生成器。更新声明时，应在引擎源码中生成，然后把这两个文件复制到独立仓库并提交。
 
 工具链版本：
 
@@ -205,7 +294,7 @@ node scripts/make_github_repo.mjs `
 ```ts
 import { RegisterEngineEvent, Scene, type LuaScript } from "./doriax_tstl";
 
-class BoxScript implements LuaScript {
+class MyScript implements LuaScript {
     scene!: Scene;
     entity!: number;
 
@@ -221,7 +310,7 @@ class BoxScript implements LuaScript {
     }
 }
 
-export = new BoxScript();
+export = new MyScript();
 ```
 
 使用 `implements LuaScript`，不要使用 `extends LuaScript`。
@@ -246,8 +335,8 @@ npm exec --yes --package=github:CodeLazier/TS-Doriax -- `
 ```
 
 The command creates or checks a Doriax project, writes the `tstl` workspace,
-generates VS Code task/launch/settings files, installs the `TS-Doriax` editor
-plugin, installs dependencies and builds the starter script.
+generates VS Code task/launch/settings files, clones the `TS-Doriax` editor
+plugin from its separate repository and installs dependencies.
 
 If the target has no `project.yaml`, a minimal Doriax project skeleton is
 created. Open it once in the Doriax editor to generate the default scene.
@@ -264,7 +353,6 @@ MyGame/
     package.json
     tsconfig.json
     src/
-      Box.ts
       doriax_tstl.d.ts
       doriax_tstl.lua
     scripts/
@@ -289,6 +377,25 @@ VS Code asks once whether to allow automatic tasks; choose Allow.
 
 ### Editor plugin
 
+Repository:
+
+```text
+https://github.com/CodeLazier/TS-Doriax-Editro-Plugin
+```
+
+The scaffold clones it into:
+
+```text
+<project>/plugins/TS-Doriax
+```
+
+Manual install:
+
+```powershell
+git clone https://github.com/CodeLazier/TS-Doriax-Editro-Plugin.git `
+  <project>/plugins/TS-Doriax
+```
+
 Menu:
 
 ```text
@@ -300,12 +407,27 @@ The window configures:
 - Project
 - CLI command
 - Doriax editor
+- Use scripts Lua directory (checked by default)
+- Lua directory (default `scripts`)
 - Package manager
 - Source maps
 - Install dependencies
-- Build starter script
+- Build after install (off by default)
 
-Press **Generate TSTL workspace** to regenerate.
+With **Use scripts Lua directory** checked, the plugin calls the editor action
+`set_project_asset_dirs` to set the project Lua directory to `scripts`, creates
+the directory when missing, and writes generated Lua there.
+
+With it unchecked, generated Lua goes to the project root and the engine Lua
+directory is left unchanged. If the current Lua directory is not `.`, the
+window shows a warning.
+
+Press **Generate TSTL workspace** to regenerate. When it finishes, the Output
+window shows a prominent:
+
+```text
+TS-Doriax: TSTL environment created successfully
+```
 
 The editor path is detected from the project `.vscode/launch.json`; you can
 also set it manually or press **Detect editor**. Doriax's editor-extension API
@@ -315,12 +437,14 @@ does not currently expose the running executable path directly.
 
 ```text
 --project <dir>       target Doriax project (required)
+--lua-dir <dir>       Lua output directory, default scripts; use . for project root
 --editor <exe>        doriax-editor.exe for launch.json
 --debug               enable sourceMap / sourceMapTraceback
 --open                open VS Code after setup
 --no-install          create files only
---no-build            install but skip the starter build
+--build               build once after install (off by default)
 --no-editor-plugin    skip the TS-Doriax editor plugin
+--plugin-repo <url>   editor plugin repository URL
 --pm <npm|pnpm|yarn|bun>
 --install-command <command>
 --build-command <command>
@@ -372,11 +496,69 @@ check.
 
 Python is not required to use the scaffold.
 
-Python is only used by maintainers to regenerate declarations:
+### Regenerate declarations from the Doriax engine
+
+Declarations are generated from the **Doriax engine source repository**, not
+from the `TS-Doriax` plugin package.
+
+Required engine checkout contents:
+
+```text
+Doriax engine source
+  engine/core/script/binding/
+  engine/core/
+  generate_api_suggestions.py
+  generate_tstl_declarations.py
+  tstl/
+```
+
+Steps:
 
 ```powershell
+# 1. Enter the tstl directory in the engine checkout
+cd C:\path\to\doriax\tstl
+
+# 2. Install Node dependencies
+npm install
+
+# 3. Regenerate declarations
 npm run sync-typings
 ```
+
+`npm run sync-typings` runs:
+
+```text
+generate_api_suggestions.py
+  engine/core/script/binding
+  -> .generated/header/engine_api_suggestions.h
+  -> .generated/overlay/lua-api/doriax.lua
+
+generate_tstl_declarations.py
+  -> tstl/src/doriax_tstl.d.ts
+  -> tstl/src/doriax_tstl.lua
+```
+
+Inspect the result:
+
+```powershell
+git diff -- tstl/src/doriax_tstl.d.ts tstl/src/doriax_tstl.lua
+npm run build
+```
+
+Notes:
+
+- Python 3 is only needed for regeneration.
+- If `python` is not on `PATH`:
+
+```powershell
+$env:PYTHON = "C:\path\to\python.exe"
+npm run sync-typings
+```
+
+- Do not edit `doriax_tstl.d.ts` or `doriax_tstl.lua` manually.
+- The standalone `TS-Doriax` repository does not contain the Python
+  generators. Regenerate in the engine checkout, then copy both declaration
+  files into the standalone repository and commit them.
 
 Toolchain versions:
 
@@ -410,7 +592,7 @@ See [GITHUB_RELEASE.md](https://github.com/CodeLazier/TS-Doriax/blob/main/GITHUB
 ```ts
 import { RegisterEngineEvent, Scene, type LuaScript } from "./doriax_tstl";
 
-class BoxScript implements LuaScript {
+class MyScript implements LuaScript {
     scene!: Scene;
     entity!: number;
 
@@ -426,7 +608,7 @@ class BoxScript implements LuaScript {
     }
 }
 
-export = new BoxScript();
+export = new MyScript();
 ```
 
 Use `implements LuaScript`, never `extends LuaScript`.
