@@ -300,8 +300,6 @@ node scripts/make_github_repo.mjs `
   --remote https://github.com/CodeLazier/TS-Doriax.git
 ```
 
-更完整的 GitHub 安装说明见 [GITHUB_RELEASE.md](https://github.com/CodeLazier/TS-Doriax/blob/main/GITHUB_RELEASE.md)。
-
 ### 脚本写法
 
 ```ts
@@ -608,8 +606,6 @@ node scripts/make_github_repo.mjs `
   --out C:\work\TS-Doriax `
   --remote https://github.com/CodeLazier/TS-Doriax.git
 ```
-
-See [GITHUB_RELEASE.md](https://github.com/CodeLazier/TS-Doriax/blob/main/GITHUB_RELEASE.md) for the full workflow.
 
 ### Script shape
 

@@ -1,6 +1,6 @@
 {
   "name": "create-doriax-tstl",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Create a Doriax TypeScriptToLua workspace with VS Code tasks, launch configurations and an editor setup plugin",
   "keywords": [
     "doriax",
