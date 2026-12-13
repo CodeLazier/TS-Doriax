@@ -356,15 +356,14 @@ export = new Box()
 
 使用 `implements LuaScript`，不要使用 `extends LuaScript`。
 
-TypeScript 不支持运算符重载，向量运算使用声明中的方法：
+TypeScript 没有运算符重载。Vector、Quaternion、Matrix 等类型的 `---@operator` 会生成 TSTL operator map，调用编译成 Lua 运算符：
 
 ```ts
-const sum = a.add(b)
-const diff = a.sub(b)
-const scaled = a.scale(2)
-const multiplied = a.mul(2)
-const divided = a.div(2)
-const negated = a.negate()
+const sum = a.add(b)      // a + b
+const diff = a.sub(b)     // a - b
+const scaled = a.mul(2)   // a * 2
+const divided = a.div(2)  // a / 2
+const negated = a.unm()   // -a
 ```
 
 ---
@@ -706,16 +705,16 @@ export = new Box()
 
 Use `implements LuaScript`, never `extends LuaScript`.
 
-TypeScript has no operator overloading. Vector arithmetic uses the declared
-methods:
+TypeScript has no operator overloading. `---@operator` on Vector, Quaternion,
+Matrix and the other math types becomes a TSTL operator map. The call compiles
+to a Lua operator:
 
 ```ts
-const sum = a.add(b)
-const diff = a.sub(b)
-const scaled = a.scale(2)
-const multiplied = a.mul(2)
-const divided = a.div(2)
-const negated = a.negate()
+const sum = a.add(b)      // a + b
+const diff = a.sub(b)     // a - b
+const scaled = a.mul(2)   // a * 2
+const divided = a.div(2)  // a / 2
+const negated = a.unm()   // -a
 ```
 
 ---
