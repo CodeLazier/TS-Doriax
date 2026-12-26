@@ -1,0 +1,16 @@
+# Build outputs & local scratch
+dist/
+TS-Doriax/.toolchain/node_modules/
+TS-Doriax/.toolchain/package-lock.json
+TS-Doriax/.toolchain/pnpm-lock.yaml
+TS-Doriax/.toolchain/pnpm-workspace.yaml
+TS-Doriax/.toolchain/.npmrc
+TS-Doriax/.toolchain/yarn.lock
+TS-Doriax/.toolchain/.yarnrc.yml
+TS-Doriax/.toolchain/bun.lock
+TS-Doriax/.toolchain/bun.lockb
+TS-Doriax/.toolchain/bunfig.toml
+TS-Doriax/.toolchain-staging/
+TS-Doriax/.toolchain-backup/
+.DS_Store
+Thumbs.db

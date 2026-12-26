@@ -1,0 +1,82 @@
+name: Build & Release TS-Doriax
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build Full & Lite Packages (.zip / .tar.gz)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Read plugin version
+        id: meta
+        run: |
+          VERSION=$(grep -E '^[[:space:]]*version:' TS-Doriax/doriax-plugin.yaml | head -n1 | sed -E 's/^[[:space:]]*version:[[:space:]]*//' | tr -d '"\r ')
+          if [ -z "$VERSION" ]; then
+            echo "Failed to parse version from TS-Doriax/doriax-plugin.yaml" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected TS-Doriax version: v$VERSION"
+
+      - name: Build Full & Lite archives (.zip and .tar.gz)
+        run: node scripts/build_package.mjs --force-install
+
+      - name: Verify generated archives
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          ls -lh dist/
+          for f in \
+            "dist/TS-Doriax-v${VER}.zip" \
+            "dist/TS-Doriax-v${VER}.tar.gz" \
+            "dist/TS-Doriax-lite-v${VER}.zip" \
+            "dist/TS-Doriax-lite-v${VER}.tar.gz"; do
+            test -f "$f"
+          done
+          unzip -t "dist/TS-Doriax-v${VER}.zip" >/dev/null
+          unzip -t "dist/TS-Doriax-lite-v${VER}.zip" >/dev/null
+          tar -tzf "dist/TS-Doriax-v${VER}.tar.gz" >/dev/null
+          tar -tzf "dist/TS-Doriax-lite-v${VER}.tar.gz" >/dev/null
+          # Sanity-check contents: full includes bundled tstl; lite excludes .toolchain
+          tar -tzf "dist/TS-Doriax-v${VER}.tar.gz" | grep -q "TS-Doriax/.toolchain/node_modules/typescript-to-lua/package.json"
+          ! tar -tzf "dist/TS-Doriax-lite-v${VER}.tar.gz" | grep -q "TS-Doriax/.toolchain/"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TS-Doriax-v${{ steps.meta.outputs.version }}
+          path: |
+            dist/TS-Doriax-v${{ steps.meta.outputs.version }}.zip
+            dist/TS-Doriax-v${{ steps.meta.outputs.version }}.tar.gz
+            dist/TS-Doriax-lite-v${{ steps.meta.outputs.version }}.zip
+            dist/TS-Doriax-lite-v${{ steps.meta.outputs.version }}.tar.gz
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: TS-Doriax ${{ github.ref_name }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            dist/TS-Doriax-v${{ steps.meta.outputs.version }}.zip
+            dist/TS-Doriax-v${{ steps.meta.outputs.version }}.tar.gz
+            dist/TS-Doriax-lite-v${{ steps.meta.outputs.version }}.zip
+            dist/TS-Doriax-lite-v${{ steps.meta.outputs.version }}.tar.gz
