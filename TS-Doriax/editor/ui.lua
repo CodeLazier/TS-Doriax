@@ -482,7 +482,7 @@ local function drawMainWindow(cfg)
         UI.textDisabled("Seamless TypeScriptToLua integration for Doriax Editor.")
         UI.spacing()
 
-        if UI.button("Plugin GitHub") then
+        if UI.button("Github") then
             util.openUrl(LINKS.pluginGithub)
         end
         UI.sameLine()

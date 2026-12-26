@@ -5040,7 +5040,7 @@ export class Text extends UILayout {
     fixedHeight: boolean;
     maxTextSize: number;
     text: string;
-    font: any;
+    font: string;
     fontSize: number;
     multiline: boolean;
     richText: boolean;
@@ -5132,10 +5132,10 @@ export class TextComponent {
     shadowOffset: Vector2;
     shadowColor: Vector4;
     richText: boolean;
-    boldFont: any;
-    italicFont: any;
-    boldItalicFont: any;
-    iconTexture: any;
+    boldFont: string;
+    italicFont: string;
+    boldItalicFont: string;
+    iconTexture: Texture;
     onLinkClick: FunctionSubscribe_V_S | ((a1: string) => void);
     onLinkEnter: FunctionSubscribe_V_S | ((a1: string) => void);
     onLinkLeave: FunctionSubscribe_V_S | ((a1: string) => void);

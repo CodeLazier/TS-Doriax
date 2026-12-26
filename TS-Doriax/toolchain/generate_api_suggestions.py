@@ -1836,7 +1836,7 @@ def _lua_function(owner, sep, name, params, returns, doc, names, deprecated=Fals
     return lines
 
 
-def _member_type(accessor, cpp_methods):
+def _member_type(accessor, cpp_methods, mutator='', shared=False):
     """C++ type a property reads through its accessor, '' when unknown."""
     m = re.search(r'constantCopy<\s*([A-Za-z0-9_:]+)', accessor)
     if m:
@@ -1850,9 +1850,23 @@ def _member_type(accessor, cpp_methods):
     m = re.search(r'&\s*([A-Za-z0-9_]+)::([A-Za-z0-9_]+)', accessor)
     if not m:
         # a lambda returning &self->onPress
-        m = re.search(r'^\[\]\s*\(\s*(?:const\s+)?([A-Za-z0-9_]+)\s*[*&].*?return\s*&?\s*self->([A-Za-z0-9_]+)', accessor)
+        m = re.search(r'^\[\]\s*\(\s*(?:const\s+)?([A-Za-z0-9_]+)\s*[*&].*?return\s*&?\s*self->([A-Za-z0-9_]+)\s*;', accessor)
     if m:
-        return member_types.get(m.group(1), {}).get(m.group(2), '')
+        found = member_types.get(m.group(1), {}).get(m.group(2), '')
+        if found:
+            return found
+        # Fall back to a zero-arg getter overload, e.g. constOverload<>(&Text::getFont)
+        overloads = cpp_methods.get(m.group(1), {}).get(m.group(2), [])
+        ret = next((r for params, r in overloads if not params), '')
+        if ret:
+            return ret
+    # Fall back to the value parameter type of a setter lambda
+    if mutator:
+        parsed = _parse_lambda_argument(mutator, not shared)
+        if parsed:
+            setter_types = _param_types(parsed[0])
+            if len(setter_types) == 1:
+                return setter_types[0]
     return ''
 
 
@@ -1942,7 +1956,7 @@ def _lua_class(name, cls, members, doc, names, cpp_methods, callbacks, types):
         if s.kind not in ('Property', 'Constant', 'Event') or s.name in LUA_KEYWORDS:
             continue
         nested = nested_enum_table.get((name, s.name))
-        lua_type = nested[0] if nested else (_lua_type(_member_type(s.accessor, cpp_methods), names, cls.cpp_class or name) or 'any')
+        lua_type = nested[0] if nested else (_lua_type(_member_type(s.accessor, cpp_methods, s.mutator, s.shared), names, cls.cpp_class or name) or 'any')
         # an event also takes a function, as btn.onPress = function() end
         if lua_type in callbacks and 'lua_State' in s.mutator:
             lua_type += '|' + callbacks[lua_type]
