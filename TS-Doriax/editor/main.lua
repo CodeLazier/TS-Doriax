@@ -131,12 +131,21 @@ Editor.addMenuItem("TS-Doriax/Tools/Generate TS Declarations from Lua...", funct
     ui.openLuaToDtsTool()
 end)
 
--- 7. Native build gates:
+-- 7. Native build gates & play lifecycle hooks:
 --    - beforePlay: waits for Editor.run after Code Editors auto-save; stops Play/Debug on error.
+--    - playStarted / playStopped: protects generated Lua while playing and auto-compiles deferred edits on stop.
 --    - beforeExport: synchronous compile check before packaging.
---    - projectClosed: stops background watch daemon cleanly.
+--    - projectClosed: stops background watch daemon and clears locks cleanly.
 pcall(Editor.on, "beforePlay", function(_, mode)
     return compiler.compileForPlay(cfg, mode)
+end)
+
+pcall(Editor.on, "playStarted", function()
+    compiler.onPlayStarted(cfg)
+end)
+
+pcall(Editor.on, "playStopped", function()
+    compiler.onPlayStopped(cfg)
 end)
 
 Editor.on("beforeExport", function()
@@ -147,7 +156,8 @@ Editor.on("projectClosed", function()
     compiler.stopAll()
 end)
 
--- 8. Silent startup activation: automatically run background incremental --watch for initialized TS projects.
+-- 8. Silent startup activation: clear any stale play lock and run background --watch for initialized TS projects.
+compiler.clearPlayLock()
 if not Editor.isHeadless() and workspace.isInitialized() then
     compiler.startWatch(cfg, false)
 end

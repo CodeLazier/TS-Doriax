@@ -599,7 +599,7 @@ function buildAgentsTsSection(pluginVersion) {
         "",
         "### Configuration & version control",
         "- `tsconfig.json` at the project root configures TypeScript and TSTL (`rootDir` tracks `luaDir`, `outDir` targets `.doriax/scripts`, `tstl.luaTarget` is `\"5.5\"`, and `tstl.noResolvePaths` includes `\"doriax_tstl\"`). Do not break these managed paths; if `luaDir` in `project.yaml` changes, run **Sync / Update Workspace** or **Compile Project** in **TS-Doriax Settings**.",
-        "- Commit `tsconfig.json`, `.ts-doriax/types/`, `.ts` sources, and `AGENTS.md`. Do not commit `.doriax/` or `.ts-doriax/` runtime caches (`manifest.json`, `watch.lock`, `node_modules/`).",
+        "- Commit `tsconfig.json`, `.ts-doriax/types/`, `.ts` sources, and `AGENTS.md`. Do not commit `.doriax/` or `.ts-doriax/` runtime caches (`manifest.json`, `watch.lock`, `compile.lock`, `play.lock`, `node_modules/`).",
         "",
         "<!-- END TS-DORIAX GENERATED CONTEXT -->",
     ].join("\n");
@@ -644,6 +644,8 @@ function appendGitignoreEntries(projectRoot) {
     const entries = [
         ".ts-doriax/manifest.json",
         ".ts-doriax/watch.lock",
+        ".ts-doriax/compile.lock",
+        ".ts-doriax/play.lock",
         ".ts-doriax/node_modules/",
     ];
     let text = existsSync(gitignorePath) ? readFileSync(gitignorePath, "utf8") : "";

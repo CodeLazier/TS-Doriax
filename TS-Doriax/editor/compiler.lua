@@ -16,6 +16,10 @@ M.state = {
     watchRunId = nil,
     watchActive = false,
     watchPaused = false,
+    isPlaying = false,
+    pendingAfterPlay = false,
+    pendingAfterPlayForce = false,
+    playDirtyWarned = false,
     status = "Idle",
     lastOk = nil,
     lastDurationMs = 0,
@@ -26,6 +30,23 @@ M.state = {
     activeCallbacks = {},
     pendingCallbacks = {},
 }
+
+local function playLockPath()
+    return util.joinPath(workspace.projectPath(), ".ts-doriax/play.lock")
+end
+
+local function writePlayLock()
+    local path = playLockPath()
+    local f = io.open(path, "wb")
+    if f then
+        f:write(string.format('{"active":true,"tsMs":%d}\n', os.time() * 1000))
+        f:close()
+    end
+end
+
+function M.clearPlayLock()
+    pcall(os.remove, playLockPath())
+end
 
 local function trimList(items, maxLen)
     local out = {}
@@ -63,6 +84,18 @@ local function handleBuildEvent(cfg, ev)
             'Project Lua directory changed to "' .. tostring(ev.luaDir or ".") ..
             '". Updated tsconfig.json; if scripts do not reflect the new folder immediately, run Compile Project.'
         )
+        return
+    end
+
+    if ev.type == "deferred_during_play" then
+        M.state.pendingAfterPlay = true
+        M.state.status = "Playing (TS modified)"
+        if not M.state.playDirtyWarned then
+            M.state.playDirtyWarned = true
+            Editor.warn(
+                "TypeScript file(s) changed while playing. Running scripts are not up to date and will auto-compile when Play stops."
+            )
+        end
         return
     end
 
@@ -158,6 +191,25 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
         return false
     end
 
+    if M.state.isPlaying then
+        M.state.pendingAfterPlay = true
+        if extraFlags then
+            for _, f in ipairs(extraFlags) do
+                if f == "--force" then
+                    M.state.pendingAfterPlayForce = true
+                end
+            end
+        end
+        M.state.status = "Playing (compile queued)"
+        Editor.warn(
+            "Cannot overwrite generated Lua while playing. Compilation is queued and will run automatically when Play stops."
+        )
+        if onDone then
+            pcall(onDone, false, { type = "deferred_during_play", ok = false })
+        end
+        return false
+    end
+
     if M.state.compiling then
         M.state.pendingCompile = true
         M.state.pendingReason = reason or M.state.pendingReason or "queued"
@@ -202,7 +254,7 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
                 M.state.lastFileCount = tonumber(lastEvent.fileCount) or M.state.lastFileCount
                 M.state.lastEventTime = os.date("%H:%M:%S")
                 M.state.status = M.state.watchActive and "Watching (OK)" or "Up to date"
-                if cfg.showCompileLogs ~= false then
+                if cfg.showCompileLogs ~= false and reason ~= "after_play_check" then
                     Editor.log(string.format(
                         "TypeScript up to date (%d file(s), checked in %dms).",
                         M.state.lastFileCount,
@@ -263,6 +315,18 @@ function M.compileForPlay(cfg, mode)
         return nil
     end
 
+    -- Clear any stale play.lock left by an unexpected crash before running pre-play checks.
+    M.state.isPlaying = false
+    M.clearPlayLock()
+
+    -- Respect manual Watch Mode pause: user paused watch specifically to inspect or edit generated Lua.
+    if M.state.watchPaused then
+        Editor.warn(
+            "Watch mode is paused. Running existing generated Lua without recompiling TypeScript (may not reflect latest .ts changes)."
+        )
+        return nil
+    end
+
     local argv = buildCompilerArgv(cfg, { "--compile-if-stale" }, false)
     local lastEvent = nil
     M.state.status = "Checking TS..."
@@ -313,6 +377,8 @@ function M.compileForPlay(cfg, mode)
             if type(Editor.stopPlay) == "function" then
                 Editor.stopPlay("TypeScript build failed.")
             end
+        else
+            M.state.status = M.state.watchActive and "Watching (OK)" or "Up to date"
         end
     end, {
         onLine = function(line)
@@ -330,6 +396,47 @@ function M.compileForPlay(cfg, mode)
     })
 
     return nil
+end
+
+function M.onPlayStarted(_cfg)
+    if not workspace.isInitialized() then
+        return
+    end
+    M.state.isPlaying = true
+    M.state.pendingAfterPlay = false
+    M.state.pendingAfterPlayForce = false
+    M.state.playDirtyWarned = false
+    writePlayLock()
+end
+
+function M.onPlayStopped(cfg)
+    local hadPending = M.state.pendingAfterPlay
+    local needForce = M.state.pendingAfterPlayForce
+    M.state.isPlaying = false
+    M.state.pendingAfterPlay = false
+    M.state.pendingAfterPlayForce = false
+    M.state.playDirtyWarned = false
+    M.clearPlayLock()
+
+    if not workspace.isInitialized() then
+        return
+    end
+
+    if M.state.watchPaused then
+        M.state.status = "Watch paused"
+        if hadPending then
+            Editor.warn("Play stopped, but watch mode is paused. Resume watch or run Compile Project to update Lua.")
+        end
+        return
+    end
+
+    if hadPending then
+        Editor.log("Play stopped. Auto-compiling modified TypeScript scripts...")
+        M.compileAsync(cfg, "after_play", nil, needForce and { "--force" } or { "--compile-if-stale" })
+    else
+        -- Quietly catch any external edits (e.g. VS Code save during Play when watch was deduped/external).
+        M.compileAsync(cfg, "after_play_check", nil, { "--compile-if-stale" })
+    end
 end
 
 function M.isWatchRunning()
@@ -432,6 +539,11 @@ function M.stopAll()
     M.state.activeCallbacks = {}
     M.state.pendingCallbacks = {}
     M.state.watchPaused = false
+    M.state.isPlaying = false
+    M.state.pendingAfterPlay = false
+    M.state.pendingAfterPlayForce = false
+    M.state.playDirtyWarned = false
+    M.clearPlayLock()
     M.stopWatch()
 end
 
@@ -457,6 +569,8 @@ function M.compileForExportSync(cfg)
     if not workspace.isInitialized() then
         return nil
     end
+
+    M.clearPlayLock()
 
     local argv = buildCompilerArgv(cfg, { "--compile-if-stale", "--strict-export" }, true)
     local quoted = {}

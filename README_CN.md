@@ -164,7 +164,7 @@ const result = v.add(new Vector3(4, 5, 6)).sub(v0).mul(2).unm()
   - **Reinstall / Update Toolchain** 与 **Reset Settings**。
 
 **主栏控制与菜单**：
-- **Watch Mode 开关**（位于 **TS-Doriax Settings** 主操作栏的 **Pause Watch / Resume Watch** 按钮，或菜单 **Plugins → TS-Doriax → Toggle Watch Mode**）：随时暂停后台监听以直接查看或调试 Lua，一键恢复监听。
+- **Watch Mode 开关**（位于 **TS-Doriax Settings** 主操作栏的 **Pause Watch / Resume Watch** 按钮，或菜单 **Plugins → TS-Doriax → Toggle Watch Mode**）：随时暂停后台监听以直接查看、手改或调试生成的 Lua（暂停期间点击 **Play** 也不会覆写现有 Lua，并会在日志提醒），一键恢复监听。
 - **Plugins → TS-Doriax → Compile Project**（可在 **Advanced** 设置中按需启用并自定义快捷键）
 - **Plugins → TS-Doriax → Open Project in VS Code**
 - **Plugins → TS-Doriax → Tools → Generate TS Declarations from Lua...**：选择任意 LuaLS 声明文件、普通 Lua 模块或整个目录（例如第三方插件的 `lua/` 目录），一键提取生成 TypeScript 类型声明至 `.ts-doriax/types/lua-imports/`，不触碰任何已有代码与配置。

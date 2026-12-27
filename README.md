@@ -164,7 +164,7 @@ Open **Plugins → TS-Doriax Settings**:
   - **Reinstall / Update Toolchain** & **Reset Settings**.
 
 **Main Controls & Menus**:
-- **Watch Mode Toggle** (**Pause Watch / Resume Watch** button in **TS-Doriax Settings**, or **Plugins → TS-Doriax → Toggle Watch Mode**): Pause background watch mode anytime to inspect or debug generated Lua directly, and resume with one click.
+- **Watch Mode Toggle** (**Pause Watch / Resume Watch** button in **TS-Doriax Settings**, or **Plugins → TS-Doriax → Toggle Watch Mode**): Pause background watch mode anytime to inspect or directly edit/debug generated Lua without TS-Doriax overwriting it (including when pressing **Play**, with a reminder logged), and resume with one click.
 - **Plugins → TS-Doriax → Compile Project** *(optional custom shortcut in Advanced settings)*
 - **Plugins → TS-Doriax → Open Project in VS Code**
 - **Plugins → TS-Doriax → Tools → Generate TS Declarations from Lua...**: Select a LuaLS declaration file, a plain Lua module, or a folder (such as another plugin's `lua/` directory) to generate TypeScript declarations into `.ts-doriax/types/lua-imports/` without modifying existing project files.
