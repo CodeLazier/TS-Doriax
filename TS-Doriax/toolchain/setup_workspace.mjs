@@ -27,25 +27,23 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+    copyFileIfChanged,
+    emitEvent,
+    globalPluginLibraryDirs,
+    normalizeRelDir,
+    readProjectYamlLuaDir,
+    relPosix,
+    stripJsonc,
+    toPosix,
+    writeFileIfChanged,
+} from "./common.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const toolchainDir = dirname(__filename);
 const pluginRoot = dirname(toolchainDir);
-const EVENT_PREFIX = "__TS_DORIAX_EVENT__ ";
-
-function toPosix(p) {
-    return p.split(sep).join("/").replace(/\\/g, "/");
-}
-
-function relPosix(fromDir, targetPath) {
-    return toPosix(relative(fromDir, targetPath)) || ".";
-}
-
-function emitEvent(payload) {
-    process.stdout.write(EVENT_PREFIX + JSON.stringify(payload) + "\n");
-}
 
 function parseArgs(argv) {
     const opts = {
@@ -72,7 +70,7 @@ function parseArgs(argv) {
             opts.outDir = argv[++i];
         } else if (arg === "--pm" && i + 1 < argv.length) {
             opts.pm = argv[++i];
-        } else if (arg === "--source-map" || arg === "--debug") {
+        } else if (arg === "--source-map") {
             opts.sourceMap = true;
         } else if (arg === "--no-source-map") {
             opts.sourceMap = false;
@@ -93,21 +91,6 @@ function parseArgs(argv) {
         }
     }
     return opts;
-}
-
-function globalPluginLibraryDirs() {
-    const dirs = [];
-    if (process.platform === "win32") {
-        if (process.env.APPDATA) {
-            dirs.push(join(process.env.APPDATA, "Doriax", "plugins", "TS-Doriax"));
-        }
-    } else if (process.platform === "darwin") {
-        dirs.push(join(homedir(), "Library", "Application Support", "Doriax", "plugins", "TS-Doriax"));
-    } else {
-        const xdg = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-        dirs.push(join(xdg, "doriax", "plugins", "TS-Doriax"));
-    }
-    return dirs;
 }
 
 function cleanSemver(ver) {
@@ -421,83 +404,6 @@ function installBundledVscodeDebugger() {
     }
 }
 
-function readProjectYamlLuaDir(projectRoot) {
-    const yamlPath = join(projectRoot, "project.yaml");
-    if (!existsSync(yamlPath)) return ".";
-    try {
-        const content = readFileSync(yamlPath, "utf8");
-        const match = content.match(/^\s*luaDir:\s*(.*?)\s*$/m);
-        if (match) {
-            const val = match[1].trim().replace(/^["']|["']$/g, "");
-            if (val) return val;
-        }
-    } catch {
-        // Ignore parse failure
-    }
-    return ".";
-}
-
-function stripJsonc(text) {
-    const src = String(text || "").replace(/^\uFEFF/, "");
-    let noComments = "";
-    let inString = false;
-    for (let i = 0; i < src.length; i++) {
-        const ch = src[i];
-        const next = src[i + 1];
-        if (inString) {
-            noComments += ch;
-            if (ch === "\\" && i + 1 < src.length) {
-                noComments += src[++i];
-            } else if (ch === '"') {
-                inString = false;
-            }
-            continue;
-        }
-        if (ch === '"') {
-            inString = true;
-            noComments += ch;
-        } else if (ch === "/" && next === "/") {
-            i += 2;
-            while (i < src.length && src[i] !== "\n" && src[i] !== "\r") i++;
-            if (i < src.length) noComments += src[i];
-        } else if (ch === "/" && next === "*") {
-            i += 2;
-            while (i + 1 < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
-            i++;
-        } else {
-            noComments += ch;
-        }
-    }
-    let out = "";
-    inString = false;
-    for (let i = 0; i < noComments.length; i++) {
-        const ch = noComments[i];
-        if (inString) {
-            out += ch;
-            if (ch === "\\" && i + 1 < noComments.length) {
-                out += noComments[++i];
-            } else if (ch === '"') {
-                inString = false;
-            }
-            continue;
-        }
-        if (ch === '"') {
-            inString = true;
-            out += ch;
-        } else if (ch === ",") {
-            let j = i + 1;
-            while (j < noComments.length && /\s/.test(noComments[j])) j++;
-            if (noComments[j] === "}" || noComments[j] === "]") {
-                continue;
-            }
-            out += ch;
-        } else {
-            out += ch;
-        }
-    }
-    return out;
-}
-
 function readJsoncFile(filePath) {
     if (!existsSync(filePath)) {
         return { exists: false, ok: true, data: null, error: "" };
@@ -511,39 +417,6 @@ function readJsoncFile(filePath) {
     } catch (err) {
         return { exists: true, ok: false, data: null, error: err.message };
     }
-}
-
-function readJsonSafe(filePath, fallback) {
-    const res = readJsoncFile(filePath);
-    return res.exists && res.ok ? res.data : fallback;
-}
-
-function writeFileIfChanged(filePath, text) {
-    mkdirSync(dirname(filePath), { recursive: true });
-    if (existsSync(filePath)) {
-        try {
-            if (readFileSync(filePath, "utf8") === text) return false;
-        } catch {
-            // Fall through
-        }
-    }
-    writeFileSync(filePath, text, "utf8");
-    return true;
-}
-
-function copyFileIfChanged(src, dst) {
-    if (!existsSync(src)) return false;
-    const buf = readFileSync(src);
-    mkdirSync(dirname(dst), { recursive: true });
-    if (existsSync(dst)) {
-        try {
-            if (readFileSync(dst).equals(buf)) return false;
-        } catch {
-            // Fall through
-        }
-    }
-    writeFileSync(dst, buf);
-    return true;
 }
 
 function readPluginVersion() {
@@ -665,37 +538,21 @@ function appendGitignoreEntries(projectRoot) {
     }
 }
 
-function normalizeRelDir(dir) {
-    const clean = toPosix(String(dir || "").trim())
-        .replace(/^\.\//, "")
-        .replace(/\/+$/, "");
-    return clean === "" ? "." : clean;
-}
-
-function parseJsonStrictSafe(filePath) {
-    const text = readFileSync(filePath, "utf8");
-    return JSON.parse(stripJsonc(text));
-}
-
 function mergeTsConfigSafely(tsconfigAbs, defaultDoc, managedTarget, prevManaged, opts) {
     if (!existsSync(tsconfigAbs)) {
         writeFileIfChanged(tsconfigAbs, JSON.stringify(defaultDoc, null, 2) + "\n");
         return { ok: true, created: true };
     }
 
-    let current;
-    try {
-        current = parseJsonStrictSafe(tsconfigAbs);
-        if (!current || typeof current !== "object" || Array.isArray(current)) {
-            throw new Error("root value must be a JSON object");
-        }
-    } catch (err) {
+    const parsed = readJsoncFile(tsconfigAbs);
+    if (!parsed.ok) {
         return {
             ok: false,
             conflicts: ["tsconfig.json (invalid JSON syntax)"],
-            error: `Sync cancelled: existing tsconfig.json could not be parsed (${err.message}). Fix syntax manually so your settings are not overwritten.`,
+            error: `Sync cancelled: existing tsconfig.json could not be parsed (${parsed.error}). Fix syntax manually so your settings are not overwritten.`,
         };
     }
+    const current = parsed.data;
 
     const co = current.compilerOptions && typeof current.compilerOptions === "object" ? { ...current.compilerOptions } : {};
     const tstl = current.tstl && typeof current.tstl === "object" ? { ...current.tstl } : {};
@@ -868,7 +725,7 @@ function main() {
             ? resolve(opts.outDir)
             : resolve(projectRoot, opts.outDir)
         : join(projectRoot, ".doriax", "scripts");
-    const outDirRel = relPosix(projectRoot, outDirAbs);
+    const outDirRel = relPosix(projectRoot, outDirAbs) || ".";
 
     const luaDirAbs = resolve(projectRoot, luaDirRel);
     const hiddenDir = join(projectRoot, ".ts-doriax");
@@ -962,7 +819,8 @@ function main() {
     };
 
     const metaPath = join(hiddenDir, "workspace.json");
-    const prevMeta = readJsonSafe(metaPath, {});
+    const parsedMeta = readJsoncFile(metaPath);
+    const prevMeta = parsedMeta.exists && parsedMeta.ok ? parsedMeta.data : {};
     const mergeResult = mergeTsConfigSafely(
         tsconfigAbs,
         defaultTsConfig,

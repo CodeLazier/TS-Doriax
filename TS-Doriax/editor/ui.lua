@@ -289,7 +289,7 @@ local function drawMainWindow(cfg)
         end
     else
         if UI.button(cstate.compiling and "Compiling..." or "Compile Project") and not cstate.compiling then
-            compiler.compileAsync(cfg, "manual")
+            compiler.compileAsync(cfg)
         end
         UI.sameLine()
         local watching = compiler.isWatchRunning()

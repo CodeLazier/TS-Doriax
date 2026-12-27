@@ -144,7 +144,7 @@ function stripLuaExt(filePath) {
  * so users own their Lua `require(...)` directory paths without forced folder prefixes.
  * Optional user overrides (`--module-name`) are respected as-is.
  */
-function inferModuleName(fileAbs, _projectRoot, rootInputDir, overridePrefixOrName, isBatch, hasBasenameCollision) {
+function inferModuleName(fileAbs, rootInputDir, overridePrefixOrName, isBatch, hasBasenameCollision) {
     const cleanOverride = String(overridePrefixOrName || "")
         .trim()
         .replace(/[\\/]+/g, ".")
@@ -875,7 +875,7 @@ function parseReturnTagItems(rawRetStr) {
     return results;
 }
 
-function parseLuaSource(sourceText, fileLabel) {
+function parseLuaSource(sourceText) {
     const lines = sourceText.replace(/\r\n/g, "\n").split("\n");
 
     const model = {
@@ -890,7 +890,6 @@ function parseLuaSource(sourceText, fileLabel) {
         constants: [], // { name, owner, type, docs }
         localFunctions: new Map(), // name -> fnObj
         metatableTargets: new Map(), // mtVar -> targetTableVar (e.g. World_mt -> World)
-        warnings: [],
     };
 
     const getOrCreateClass = (name) => {
@@ -2285,9 +2284,9 @@ function main() {
         const sourceLabel = relToProj && !relToProj.startsWith("..") ? relToProj : toPosix(fileAbs);
         const baseKey = sanitizeFileStem(basename(fileAbs)).toLowerCase();
         const hasCollision = isBatch && (basenameCounts.get(baseKey) || 0) > 1;
-        const inferredMod = inferModuleName(fileAbs, projectRoot, rootDir, opts.moduleName, isBatch, hasCollision);
+        const inferredMod = inferModuleName(fileAbs, rootDir, opts.moduleName, isBatch, hasCollision);
 
-        const model = parseLuaSource(rawSource, sourceLabel);
+        const model = parseLuaSource(rawSource);
         const { content, stats } = emitDts(model, {
             mode: opts.mode,
             moduleName: inferredMod,

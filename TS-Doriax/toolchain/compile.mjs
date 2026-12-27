@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TS-Doriax unified TypeScriptToLua compiler runner (v2.0 pure native architecture).
+ * TS-Doriax unified TypeScriptToLua compiler runner.
  *
  * Features:
  * - Resolves bundled TypeScript & TypeScriptToLua from <plugin>/.toolchain/node_modules
@@ -9,7 +9,8 @@
  *   `.doriax/scripts/` folder (`Editor.scriptOutputPath()`), with standard v3 `.lua.map`
  *   source maps for native Doriax Code Editor & VS Code DAP debugging.
  * - Persistent `--watch` daemon built on ts.createWatchCompilerHost + tstl.Transpiler
- *   with cross-process lock deduplication (`.ts-doriax/watch.lock`).
+ *   with cross-process atomic locks (`.ts-doriax/watch.lock`, `.ts-doriax/compile.lock`)
+ *   and Play-session write protection (`.ts-doriax/play.lock`).
  * - Fast `--compile-if-stale` freshness verification for `beforePlay` and `beforeExport`.
  * - Keeps `.doriax/scripts/doriax_tstl.lua` synchronized automatically.
  * - Emits single-line JSON events prefixed with "__TS_DORIAX_EVENT__ " for Editor.run onLine parsing.
@@ -23,7 +24,6 @@ import {
     openSync,
     readdirSync,
     readFileSync,
-    renameSync,
     rmSync,
     statSync,
     unlinkSync,
@@ -31,34 +31,31 @@ import {
     writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import {
+    emitEvent,
+    EVENT_PREFIX,
+    globalPluginLibraryDirs,
+    normalizeRelDir,
+    readProjectYamlLuaDir,
+    relPosix,
+    sleepSyncMs,
+    stripJsonc,
+    writeFileAtomic,
+    writeFileIfChanged,
+} from "./common.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const toolchainDir = dirname(__filename);
 const pluginRoot = dirname(toolchainDir);
-const EVENT_PREFIX = "__TS_DORIAX_EVENT__ ";
 const SLOW_COMPILE_THRESHOLD_MS = 2000;
 const IGNORED_DIRS = new Set(["node_modules", "build", "dist", "plugins"]);
 const COMPILE_LOCK_TIMEOUT_MS = 30000;
 const COMPILE_LOCK_STALE_MS = 120000;
 const PLAY_LOCK_STALE_MS = 12 * 60 * 60 * 1000;
 const MAX_HASH_FILE_BYTES = 512 * 1024;
-const SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(4));
-
-function sleepSyncMs(ms) {
-    if (ms <= 0) return;
-    try {
-        Atomics.wait(SLEEP_BUFFER, 0, 0, ms);
-    } catch {
-        const end = Date.now() + ms;
-        while (Date.now() < end) {
-            // Fallback busy wait if SharedArrayBuffer wait is unavailable
-        }
-    }
-}
 
 function startSlowWatchdog(thresholdMs = SLOW_COMPILE_THRESHOLD_MS) {
     let worker = null;
@@ -87,14 +84,6 @@ setTimeout(() => {
     };
 }
 
-function toPosix(p) {
-    return p.split(sep).join("/").replace(/\\/g, "/");
-}
-
-function relPosix(fromDir, targetPath) {
-    return toPosix(relative(fromDir, targetPath));
-}
-
 function parseArgs(argv) {
     const opts = {
         project: "",
@@ -105,7 +94,6 @@ function parseArgs(argv) {
         watch: false,
         strictExport: false,
         compileIfStale: false,
-        checkFresh: false,
         force: false,
         tstlArgs: [],
     };
@@ -127,8 +115,6 @@ function parseArgs(argv) {
             opts.strictExport = true;
         } else if (arg === "--compile-if-stale") {
             opts.compileIfStale = true;
-        } else if (arg === "--check-fresh") {
-            opts.checkFresh = true;
         } else if (arg === "--force") {
             opts.force = true;
         } else {
@@ -339,25 +325,6 @@ function isPlaySessionActive(projectRoot) {
     }
 }
 
-function emitEvent(payload) {
-    process.stdout.write(EVENT_PREFIX + JSON.stringify(payload) + "\n");
-}
-
-function globalPluginLibraryDirs() {
-    const dirs = [];
-    if (process.platform === "win32") {
-        if (process.env.APPDATA) {
-            dirs.push(join(process.env.APPDATA, "Doriax", "plugins", "TS-Doriax"));
-        }
-    } else if (process.platform === "darwin") {
-        dirs.push(join(homedir(), "Library", "Application Support", "Doriax", "plugins", "TS-Doriax"));
-    } else {
-        const xdg = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-        dirs.push(join(xdg, "doriax", "plugins", "TS-Doriax"));
-    }
-    return dirs;
-}
-
 function resolveToolchainPackages(projectRoot) {
     const candidates = [
         join(pluginRoot, ".toolchain", "node_modules"),
@@ -381,90 +348,6 @@ function resolveToolchainPackages(projectRoot) {
         }
     }
     return null;
-}
-
-function normalizeRelDir(dir) {
-    const clean = toPosix(String(dir || "").trim())
-        .replace(/^\.\//, "")
-        .replace(/\/+$/, "");
-    return clean === "" ? "." : clean;
-}
-
-function readProjectYamlLuaDir(projectRoot) {
-    const yamlPath = join(projectRoot, "project.yaml");
-    if (!existsSync(yamlPath)) return ".";
-    try {
-        const content = readFileSync(yamlPath, "utf8");
-        const match = content.match(/^\s*luaDir:\s*(.*?)\s*$/m);
-        if (match) {
-            const val = match[1].trim().replace(/^["']|["']$/g, "");
-            if (val) return normalizeRelDir(val);
-        }
-    } catch {
-        // Ignore parse failure
-    }
-    return ".";
-}
-
-function stripJsonc(text) {
-    const src = String(text || "").replace(/^\uFEFF/, "");
-    let noComments = "";
-    let inString = false;
-    for (let i = 0; i < src.length; i++) {
-        const ch = src[i];
-        const next = src[i + 1];
-        if (inString) {
-            noComments += ch;
-            if (ch === "\\" && i + 1 < src.length) {
-                noComments += src[++i];
-            } else if (ch === '"') {
-                inString = false;
-            }
-            continue;
-        }
-        if (ch === '"') {
-            inString = true;
-            noComments += ch;
-        } else if (ch === "/" && next === "/") {
-            i += 2;
-            while (i < src.length && src[i] !== "\n" && src[i] !== "\r") i++;
-            if (i < src.length) noComments += src[i];
-        } else if (ch === "/" && next === "*") {
-            i += 2;
-            while (i + 1 < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
-            i++;
-        } else {
-            noComments += ch;
-        }
-    }
-    let out = "";
-    inString = false;
-    for (let i = 0; i < noComments.length; i++) {
-        const ch = noComments[i];
-        if (inString) {
-            out += ch;
-            if (ch === "\\" && i + 1 < noComments.length) {
-                out += noComments[++i];
-            } else if (ch === '"') {
-                inString = false;
-            }
-            continue;
-        }
-        if (ch === '"') {
-            inString = true;
-            out += ch;
-        } else if (ch === ",") {
-            let j = i + 1;
-            while (j < noComments.length && /\s/.test(noComments[j])) j++;
-            if (noComments[j] === "}" || noComments[j] === "]") {
-                continue;
-            }
-            out += ch;
-        } else {
-            out += ch;
-        }
-    }
-    return out;
 }
 
 function syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, currentLuaDirRel, outDirRel) {
@@ -560,53 +443,6 @@ function readManifest(manifestPath) {
     } catch {
         return null;
     }
-}
-
-function writeFileAtomic(filePath, content) {
-    mkdirSync(dirname(filePath), { recursive: true });
-    const buf = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
-    const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}.tmp`;
-    writeFileSync(tmpPath, buf);
-    let lastErr = null;
-    for (let attempt = 0; attempt < 8; attempt++) {
-        try {
-            renameSync(tmpPath, filePath);
-            return;
-        } catch (err) {
-            lastErr = err;
-            if (err && (err.code === "EPERM" || err.code === "EBUSY" || err.code === "EACCES")) {
-                sleepSyncMs(15 * (attempt + 1));
-                continue;
-            }
-            break;
-        }
-    }
-    try {
-        if (existsSync(tmpPath)) unlinkSync(tmpPath);
-    } catch {
-        // Ignore cleanup failure
-    }
-    // Never fall back to truncating writeFileSync, which could expose a half-written Lua file to readers.
-    throw new Error(
-        `Failed to atomically write "${toPosix(filePath)}": ${(lastErr && lastErr.message) || "file is locked"}`
-    );
-}
-
-function writeFileIfChanged(filePath, content, forceWrite = false) {
-    mkdirSync(dirname(filePath), { recursive: true });
-    const nextBuf = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
-    if (!forceWrite && existsSync(filePath)) {
-        try {
-            const prevBuf = readFileSync(filePath);
-            if (prevBuf.equals(nextBuf)) {
-                return false;
-            }
-        } catch {
-            // Fall through to overwrite
-        }
-    }
-    writeFileAtomic(filePath, nextBuf);
-    return true;
 }
 
 function syncRuntimeModule(outDirAbs, projectRoot) {
@@ -1104,9 +940,15 @@ function runWatch(env, ctx) {
                 if (!existsSync(yamlPath)) return;
                 const liveLuaDir = readProjectYamlLuaDir(projectRoot);
                 const nextRoot = resolve(projectRoot, liveLuaDir);
-                if (syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, liveLuaDir, outDirRel)) {
-                    ctx.sourceRootAbs = nextRoot;
-                    emitEvent({ type: "luadir_changed", luaDir: liveLuaDir });
+                const lock = acquireCompileLock(projectRoot, "luadir-sync", 5000);
+                if (!lock.acquired) return;
+                try {
+                    if (syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, liveLuaDir, outDirRel)) {
+                        ctx.sourceRootAbs = nextRoot;
+                        emitEvent({ type: "luadir_changed", luaDir: liveLuaDir });
+                    }
+                } finally {
+                    lock.release();
                 }
             };
             yamlWatcher = watch(projectRoot, { recursive: false }, (_eventType, filename) => {
@@ -1367,6 +1209,44 @@ function runWatch(env, ctx) {
     ts.createWatchProgram(host);
 }
 
+function loadToolchainAndOptions(projectRoot, opts, outDirAbs) {
+    const env = resolveToolchainPackages(projectRoot);
+    if (!env) {
+        emitEvent({
+            type: "fatal",
+            code: "TOOLCHAIN_MISSING",
+            message:
+                "Bundled TypeScript / TypeScriptToLua toolchain was not found. " +
+                "Open Plugins -> TS-Doriax Settings and click 'Install Bundled Toolchain'.",
+        });
+        return { exitCode: 4 };
+    }
+
+    if (env.ts.sys && env.ts.sys.setBlocking) {
+        env.ts.sys.setBlocking();
+    }
+
+    let commandLineOptions = opts.outDir ? { outDir: outDirAbs } : {};
+    if (opts.tstlArgs.length > 0) {
+        const parsedCli = env.tstl.parseCommandLine(opts.tstlArgs);
+        const cliErrors = (parsedCli.errors || []).filter(
+            (d) => d.category === env.ts.DiagnosticCategory.Error
+        );
+        if (cliErrors.length > 0) {
+            emitEvent({
+                type: "fatal",
+                message: cliErrors
+                    .map((d) => env.ts.flattenDiagnosticMessageText(d.messageText, "\n"))
+                    .join("\n"),
+            });
+            return { exitCode: 2 };
+        }
+        commandLineOptions = { ...commandLineOptions, ...(parsedCli.options || {}) };
+    }
+
+    return { env, commandLineOptions, exitCode: 0 };
+}
+
 function main() {
     const opts = parseArgs(process.argv.slice(2));
     const projectRoot = resolve(opts.project || process.cwd());
@@ -1394,51 +1274,29 @@ function main() {
         process.exit(2);
     }
 
+    const baseCtx = {
+        projectRoot,
+        sourceRootAbs,
+        outDirAbs,
+        tsconfigAbs,
+        manifestPath,
+        strictExport: opts.strictExport,
+        force: opts.force,
+        source: opts.source,
+    };
+
     if (opts.watch) {
-        const env = resolveToolchainPackages(projectRoot);
-        if (!env) {
-            emitEvent({
-                type: "fatal",
-                code: "TOOLCHAIN_MISSING",
-                message:
-                    "Bundled TypeScript / TypeScriptToLua toolchain was not found. " +
-                    "Open Plugins -> TS-Doriax Settings and click 'Install Bundled Toolchain'.",
-            });
-            process.exit(4);
-        }
-        if (env.ts.sys && env.ts.sys.setBlocking) {
-            env.ts.sys.setBlocking();
-        }
-        let commandLineOptions = opts.outDir ? { outDir: outDirAbs } : {};
-        if (opts.tstlArgs.length > 0) {
-            const parsedCli = env.tstl.parseCommandLine(opts.tstlArgs);
-            const cliErrors = (parsedCli.errors || []).filter(
-                (d) => d.category === env.ts.DiagnosticCategory.Error
-            );
-            if (cliErrors.length > 0) {
-                emitEvent({
-                    type: "fatal",
-                    message: cliErrors
-                        .map((d) => env.ts.flattenDiagnosticMessageText(d.messageText, "\n"))
-                        .join("\n"),
-                });
-                process.exit(2);
+        const loaded = loadToolchainAndOptions(projectRoot, opts, outDirAbs);
+        if (loaded.exitCode !== 0) process.exit(loaded.exitCode);
+        const initLock = acquireCompileLock(projectRoot, "watch-init", 5000);
+        if (initLock.acquired) {
+            try {
+                syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
+            } finally {
+                initLock.release();
             }
-            commandLineOptions = { ...commandLineOptions, ...(parsedCli.options || {}) };
         }
-        syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
-        const ctx = {
-            projectRoot,
-            sourceRootAbs,
-            outDirAbs,
-            tsconfigAbs,
-            manifestPath,
-            strictExport: opts.strictExport,
-            force: opts.force,
-            source: opts.source,
-            commandLineOptions,
-        };
-        runWatch(env, ctx);
+        runWatch(loaded.env, { ...baseCtx, commandLineOptions: loaded.commandLineOptions });
         return;
     }
 
@@ -1448,9 +1306,7 @@ function main() {
         ? "export"
         : opts.compileIfStale
           ? "play-check"
-          : opts.checkFresh
-            ? "check-fresh"
-            : opts.source || "once";
+          : opts.source || "once";
     const compileLock = acquireCompileLock(projectRoot, lockOwner);
     if (!compileLock.acquired) {
         emitEvent({
@@ -1460,85 +1316,36 @@ function main() {
         process.exit(5);
     }
 
+    let exitCode = 0;
     try {
         const configDrifted = syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
 
-        if ((opts.checkFresh || opts.compileIfStale) && !configDrifted && !opts.force) {
+        if (opts.compileIfStale && !configDrifted && !opts.force) {
             const freshStartMs = Date.now();
             const prevManifest = readManifest(manifestPath);
             const snapshot = collectSourceSnapshot(sourceRootAbs, projectRoot, tsconfigAbs);
-            const fresh = isManifestFresh(prevManifest, snapshot, projectRoot, outDirAbs);
-            if (fresh) {
+            if (isManifestFresh(prevManifest, snapshot, projectRoot, outDirAbs)) {
                 emitEvent({
                     type: "fresh",
                     ok: true,
                     fileCount: Object.keys(prevManifest.fileMap || {}).length,
                     durationMs: Date.now() - freshStartMs,
                 });
-                compileLock.release();
-                process.exit(0);
-            }
-            if (opts.checkFresh && !opts.compileIfStale) {
-                emitEvent({ type: "stale", ok: false, durationMs: Date.now() - freshStartMs });
-                compileLock.release();
-                process.exit(3);
+                return;
             }
         }
 
-        const env = resolveToolchainPackages(projectRoot);
-        if (!env) {
-            emitEvent({
-                type: "fatal",
-                code: "TOOLCHAIN_MISSING",
-                message:
-                    "Bundled TypeScript / TypeScriptToLua toolchain was not found. " +
-                    "Open Plugins -> TS-Doriax Settings and click 'Install Bundled Toolchain'.",
-            });
-            compileLock.release();
-            process.exit(4);
+        const loaded = loadToolchainAndOptions(projectRoot, opts, outDirAbs);
+        if (loaded.exitCode !== 0) {
+            exitCode = loaded.exitCode;
+            return;
         }
 
-        if (env.ts.sys && env.ts.sys.setBlocking) {
-            env.ts.sys.setBlocking();
-        }
-
-        let commandLineOptions = opts.outDir ? { outDir: outDirAbs } : {};
-        if (opts.tstlArgs.length > 0) {
-            const parsedCli = env.tstl.parseCommandLine(opts.tstlArgs);
-            const cliErrors = (parsedCli.errors || []).filter(
-                (d) => d.category === env.ts.DiagnosticCategory.Error
-            );
-            if (cliErrors.length > 0) {
-                emitEvent({
-                    type: "fatal",
-                    message: cliErrors
-                        .map((d) => env.ts.flattenDiagnosticMessageText(d.messageText, "\n"))
-                        .join("\n"),
-                });
-                compileLock.release();
-                process.exit(2);
-            }
-            commandLineOptions = { ...commandLineOptions, ...(parsedCli.options || {}) };
-        }
-
-        const ctx = {
-            projectRoot,
-            sourceRootAbs,
-            outDirAbs,
-            tsconfigAbs,
-            manifestPath,
-            strictExport: opts.strictExport,
-            force: opts.force,
-            source: opts.source,
-            commandLineOptions,
-        };
-
-        const code = runOnce(env, ctx);
-        compileLock.release();
-        process.exit(code);
+        exitCode = runOnce(loaded.env, { ...baseCtx, commandLineOptions: loaded.commandLineOptions });
     } finally {
         compileLock.release();
     }
+    process.exit(exitCode);
 }
 
 main();

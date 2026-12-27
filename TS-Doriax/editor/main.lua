@@ -90,7 +90,7 @@ local function triggerCompile()
         Editor.openWindow(ui.MAIN_WINDOW)
         return
     end
-    compiler.compileAsync(cfg, "manual")
+    compiler.compileAsync(cfg)
 end
 
 -- 6. Plugins menu items (window toggle is added automatically by Doriax; compile shortcut is optional).

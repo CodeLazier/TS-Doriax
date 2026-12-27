@@ -220,25 +220,61 @@ function M.getProjectLuaDir()
     return "."
 end
 
+-- Shared async Node.js runner that parses single-line `__TS_DORIAX_EVENT__` payloads.
+local function runNodeEvent(argv, eventTypes, opts)
+    opts = opts or {}
+    local lastEvent = nil
+    return Editor.run(argv, function(output, code)
+        if opts.onComplete then
+            opts.onComplete()
+        end
+        if not opts.onDone then
+            return
+        end
+        if code == -1 then
+            opts.onDone(false, opts.nodeErr or ("Could not start Node.js (" .. tostring(argv[1]) .. ")."))
+            return
+        end
+        if lastEvent and eventTypes[lastEvent.type] then
+            if lastEvent.ok then
+                opts.onDone(true, lastEvent)
+            else
+                opts.onDone(false, lastEvent.error or output)
+            end
+            return
+        end
+        if code == 0 then
+            opts.onDone(true, { ok = true, output = output })
+        else
+            local errMsg = opts.exitPrefix and (opts.exitPrefix .. tostring(code) .. ":\n" .. tostring(output)) or output
+            opts.onDone(false, errMsg)
+        end
+    end, {
+        onLine = function(line)
+            if line:sub(1, #EVENT_PREFIX) == EVENT_PREFIX then
+                local parsed = util.decodeJson(line:sub(#EVENT_PREFIX + 1))
+                if parsed then
+                    lastEvent = parsed
+                end
+            elseif opts.onLog and line ~= "" then
+                opts.onLog(line)
+            end
+        end,
+    })
+end
+
 function M.setupWorkspaceAsync(cfg, extraOpts, onDone, onLog)
     extraOpts = extraOpts or {}
-    local luaDir = M.getProjectLuaDir()
-    local outDir = M.scriptOutputPath()
     local nodeBin = util.detectNodeExecutable(cfg.nodePath)
-
     local argv = {
         nodeBin,
         M.setupScriptPath(),
         "--project", M.projectPath(),
-        "--lua-dir", luaDir,
-        "--out-dir", outDir,
+        "--lua-dir", M.getProjectLuaDir(),
+        "--out-dir", M.scriptOutputPath(),
         "--pm", cfg.pm or "npm",
+        cfg.debugSourceMap ~= false and "--source-map" or "--no-source-map",
     }
-    if cfg.debugSourceMap ~= false then
-        argv[#argv + 1] = "--source-map"
-    else
-        argv[#argv + 1] = "--no-source-map"
-    end
     if extraOpts.updateSourceMap then
         argv[#argv + 1] = "--update-source-map"
     end
@@ -249,46 +285,13 @@ function M.setupWorkspaceAsync(cfg, extraOpts, onDone, onLog)
         argv[#argv + 1] = "--vscode-semicolons-only"
     end
 
-    local lastEvent = nil
-    local runId = Editor.run(argv, function(output, code)
-        M.invalidateToolchainCache()
-        if code == -1 then
-            if onDone then
-                onDone(false, "Could not start Node.js (" .. tostring(nodeBin) .. "). Install Node.js >= 18 or set Node path in Advanced settings.")
-            end
-            return
-        end
-        if lastEvent and lastEvent.type == "setup" then
-            if lastEvent.ok then
-                if onDone then onDone(true, lastEvent) end
-            else
-                if onDone then onDone(false, lastEvent.error or output) end
-            end
-            return
-        end
-        if lastEvent and lastEvent.type == "vscode_settings" and lastEvent.ok then
-            if onDone then onDone(true, lastEvent) end
-            return
-        end
-        if code == 0 then
-            if onDone then onDone(true, { ok = true, output = output }) end
-        else
-            if onDone then onDone(false, "Setup exited with code " .. tostring(code) .. ":\n" .. tostring(output)) end
-        end
-    end, {
-        onLine = function(line)
-            if line:sub(1, #EVENT_PREFIX) == EVENT_PREFIX then
-                local parsed = util.decodeJson(line:sub(#EVENT_PREFIX + 1))
-                if parsed then
-                    lastEvent = parsed
-                end
-            elseif onLog and line ~= "" then
-                onLog(line)
-            end
-        end,
+    return runNodeEvent(argv, { setup = true, vscode_settings = true }, {
+        onComplete = M.invalidateToolchainCache,
+        onDone = onDone,
+        onLog = onLog,
+        nodeErr = "Could not start Node.js (" .. tostring(nodeBin) .. "). Install Node.js >= 18 or set Node path in Advanced settings.",
+        exitPrefix = "Setup exited with code ",
     })
-
-    return runId
 end
 
 function M.installToolchainAsync(cfg, forceUpdate, onDone, onLog)
@@ -302,35 +305,12 @@ function M.installToolchainAsync(cfg, forceUpdate, onDone, onLog)
     if forceUpdate then
         argv[#argv + 1] = "--update-toolchain"
     end
-    local lastEvent = nil
-    return Editor.run(argv, function(output, code)
-        M.invalidateToolchainCache()
-        if code == -1 then
-            if onDone then
-                onDone(false, "Could not start Node.js (" .. tostring(nodeBin) .. "). Install Node.js >= 18 first.")
-            end
-            return
-        end
-        if lastEvent and lastEvent.type == "toolchain" then
-            if lastEvent.ok then
-                if onDone then onDone(true, lastEvent) end
-            else
-                if onDone then onDone(false, lastEvent.error or output) end
-            end
-            return
-        end
-        if onDone then
-            onDone(code == 0, code == 0 and { ok = true } or output)
-        end
-    end, {
-        onLine = function(line)
-            if line:sub(1, #EVENT_PREFIX) == EVENT_PREFIX then
-                local parsed = util.decodeJson(line:sub(#EVENT_PREFIX + 1))
-                if parsed then lastEvent = parsed end
-            elseif onLog and line ~= "" then
-                onLog(line)
-            end
-        end,
+
+    return runNodeEvent(argv, { toolchain = true }, {
+        onComplete = M.invalidateToolchainCache,
+        onDone = onDone,
+        onLog = onLog,
+        nodeErr = "Could not start Node.js (" .. tostring(nodeBin) .. "). Install Node.js >= 18 first.",
     })
 end
 
@@ -341,33 +321,11 @@ function M.installVscodeDebuggerAsync(cfg, onDone)
         M.setupScriptPath(),
         "--install-vscode-debugger",
     }
-    local lastEvent = nil
-    return Editor.run(argv, function(output, code)
-        M.invalidateDebuggerCache()
-        if code == -1 then
-            if onDone then
-                onDone(false, "Could not start Node.js (" .. tostring(nodeBin) .. ").")
-            end
-            return
-        end
-        if lastEvent and lastEvent.type == "vscode_debugger" then
-            if lastEvent.ok then
-                if onDone then onDone(true, lastEvent) end
-            else
-                if onDone then onDone(false, lastEvent.error or output) end
-            end
-            return
-        end
-        if onDone then
-            onDone(code == 0, code == 0 and { ok = true } or output)
-        end
-    end, {
-        onLine = function(line)
-            if line:sub(1, #EVENT_PREFIX) == EVENT_PREFIX then
-                local parsed = util.decodeJson(line:sub(#EVENT_PREFIX + 1))
-                if parsed then lastEvent = parsed end
-            end
-        end,
+
+    return runNodeEvent(argv, { vscode_debugger = true }, {
+        onComplete = M.invalidateDebuggerCache,
+        onDone = onDone,
+        nodeErr = "Could not start Node.js (" .. tostring(nodeBin) .. ").",
     })
 end
 
@@ -389,38 +347,11 @@ function M.generateDtsFromLuaAsync(cfg, opts, onDone)
         argv[#argv + 1] = "--output-name"
         argv[#argv + 1] = util.trim(opts.outputName)
     end
-    if opts.overwrite == false then
-        argv[#argv + 1] = "--no-overwrite"
-    else
-        argv[#argv + 1] = "--overwrite"
-    end
+    argv[#argv + 1] = opts.overwrite == false and "--no-overwrite" or "--overwrite"
 
-    local lastEvent = nil
-    return Editor.run(argv, function(output, code)
-        if code == -1 then
-            if onDone then
-                onDone(false, "Could not start Node.js (" .. tostring(nodeBin) .. "). Install Node.js >= 18 or configure Node path in Advanced settings.")
-            end
-            return
-        end
-        if lastEvent and lastEvent.type == "lua_to_dts" then
-            if lastEvent.ok then
-                if onDone then onDone(true, lastEvent) end
-            else
-                if onDone then onDone(false, lastEvent.error or output) end
-            end
-            return
-        end
-        if onDone then
-            onDone(code == 0, code == 0 and { ok = true, output = output } or output)
-        end
-    end, {
-        onLine = function(line)
-            if line:sub(1, #EVENT_PREFIX) == EVENT_PREFIX then
-                local parsed = util.decodeJson(line:sub(#EVENT_PREFIX + 1))
-                if parsed then lastEvent = parsed end
-            end
-        end,
+    return runNodeEvent(argv, { lua_to_dts = true }, {
+        onDone = onDone,
+        nodeErr = "Could not start Node.js (" .. tostring(nodeBin) .. "). Install Node.js >= 18 or configure Node path in Advanced settings.",
     })
 end
 

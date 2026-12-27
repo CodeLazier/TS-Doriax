@@ -10,7 +10,6 @@ local EVENT_PREFIX = "__TS_DORIAX_EVENT__ "
 M.state = {
     compiling = false,
     pendingCompile = false,
-    pendingReason = nil,
     pendingFlags = nil,
     compileRunId = nil,
     watchRunId = nil,
@@ -27,8 +26,6 @@ M.state = {
     lastErrorCount = 0,
     lastErrors = {},
     lastEventTime = "",
-    activeCallbacks = {},
-    pendingCallbacks = {},
 }
 
 local function playLockPath()
@@ -150,15 +147,6 @@ local function handleBuildEvent(cfg, ev)
     end
 end
 
-local function invokeCallbacks(list, ok, ev)
-    if type(list) ~= "table" then
-        return
-    end
-    for _, cb in ipairs(list) do
-        pcall(cb, ok, ev)
-    end
-end
-
 local function buildCompilerArgv(cfg, extraFlags, includeProjectPath)
     local nodeBin = util.detectNodeExecutable(cfg.nodePath)
     local argv = {
@@ -182,12 +170,9 @@ local function buildCompilerArgv(cfg, extraFlags, includeProjectPath)
     return argv
 end
 
--- Explicit project compilation (manual menu, toolbar button, setup).
-function M.compileAsync(cfg, reason, onDone, extraFlags)
+-- Explicit project compilation (manual menu, settings panel, post-play auto-update).
+function M.compileAsync(cfg, extraFlags)
     if not workspace.isInitialized() then
-        if onDone then
-            pcall(onDone, false, { type = "fatal", message = "TS-Doriax workspace is not initialized." })
-        end
         return false
     end
 
@@ -204,20 +189,13 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
         Editor.warn(
             "Cannot overwrite generated Lua while playing. Compilation is queued and will run automatically when Play stops."
         )
-        if onDone then
-            pcall(onDone, false, { type = "deferred_during_play", ok = false })
-        end
         return false
     end
 
     if M.state.compiling then
         M.state.pendingCompile = true
-        M.state.pendingReason = reason or M.state.pendingReason or "queued"
         if extraFlags and #extraFlags > 0 then
             M.state.pendingFlags = extraFlags
-        end
-        if onDone then
-            M.state.pendingCallbacks[#M.state.pendingCallbacks + 1] = onDone
         end
         return true
     end
@@ -225,11 +203,6 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
     M.state.compiling = true
     M.state.pendingCompile = false
     M.state.status = "Compiling..."
-    local runCallbacks = M.state.activeCallbacks
-    M.state.activeCallbacks = {}
-    if onDone then
-        runCallbacks[#runCallbacks + 1] = onDone
-    end
 
     local argv = buildCompilerArgv(cfg, extraFlags, false)
     local lastEvent = nil
@@ -238,18 +211,13 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
         M.state.compiling = false
         M.state.compileRunId = nil
 
-        local ok = false
-        local ev = nil
         if code == -1 then
-            ev = {
+            handleBuildEvent(cfg, {
                 type = "fatal",
                 message = "Could not execute Node.js (" .. tostring(argv[1]) .. "). Ensure Node.js >= 18 is installed.",
-            }
-            handleBuildEvent(cfg, ev)
+            })
         elseif lastEvent then
-            ev = lastEvent
             if lastEvent.type == "fresh" then
-                ok = (lastEvent.ok == true)
                 M.state.lastDurationMs = tonumber(lastEvent.durationMs) or 0
                 M.state.lastFileCount = tonumber(lastEvent.fileCount) or M.state.lastFileCount
                 M.state.lastEventTime = os.date("%H:%M:%S")
@@ -262,33 +230,24 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
                     ))
                 end
             else
-                ok = (lastEvent.ok == true)
-                handleBuildEvent(cfg, ev)
+                handleBuildEvent(cfg, lastEvent)
             end
         else
-            ok = (code == 0)
-            ev = {
+            local ok = (code == 0)
+            handleBuildEvent(cfg, {
                 type = ok and "build" or "fatal",
                 ok = ok,
                 errorCount = ok and 0 or 1,
                 errors = ok and {} or { { text = util.trim(output) } },
                 message = util.trim(output),
-            }
-            handleBuildEvent(cfg, ev)
+            })
         end
 
-        invokeCallbacks(runCallbacks, ok, ev)
-
         if M.state.pendingCompile then
-            local nextReason = M.state.pendingReason
             local nextFlags = M.state.pendingFlags
-            local nextCallbacks = M.state.pendingCallbacks
             M.state.pendingCompile = false
-            M.state.pendingReason = nil
             M.state.pendingFlags = nil
-            M.state.pendingCallbacks = {}
-            M.state.activeCallbacks = nextCallbacks
-            M.compileAsync(cfg, nextReason, nil, nextFlags)
+            M.compileAsync(cfg, nextFlags)
         end
     end, {
         onLine = function(line)
@@ -329,7 +288,9 @@ function M.compileForPlay(cfg, mode)
 
     local argv = buildCompilerArgv(cfg, { "--compile-if-stale" }, false)
     local lastEvent = nil
-    M.state.status = "Checking TS..."
+    if not M.state.compiling then
+        M.state.status = "Checking TS..."
+    end
 
     Editor.run(argv, function(output, code)
         if code == -1 then
@@ -345,7 +306,9 @@ function M.compileForPlay(cfg, mode)
             M.state.lastDurationMs = tonumber(lastEvent.durationMs) or 0
             M.state.lastFileCount = tonumber(lastEvent.fileCount) or M.state.lastFileCount
             M.state.lastEventTime = os.date("%H:%M:%S")
-            M.state.status = M.state.watchActive and "Watching (OK)" or "Up to date"
+            if not M.state.compiling then
+                M.state.status = M.state.watchActive and "Watching (OK)" or "Up to date"
+            end
             if cfg.showCompileLogs ~= false then
                 Editor.log(string.format(
                     "TypeScript ready for %s (%d file(s), checked in %dms).",
@@ -377,7 +340,7 @@ function M.compileForPlay(cfg, mode)
             if type(Editor.stopPlay) == "function" then
                 Editor.stopPlay("TypeScript build failed.")
             end
-        else
+        elseif not M.state.compiling then
             M.state.status = M.state.watchActive and "Watching (OK)" or "Up to date"
         end
     end, {
@@ -432,7 +395,7 @@ function M.onPlayStopped(cfg)
 
     if hadPending then
         Editor.log("Play stopped. Auto-compiling modified TypeScript scripts...")
-        M.compileAsync(cfg, "after_play", nil, needForce and { "--force" } or { "--compile-if-stale" })
+        M.compileAsync(cfg, needForce and { "--force" } or { "--compile-if-stale" })
     end
 end
 
@@ -531,10 +494,7 @@ function M.stopAll()
         M.state.compiling = false
     end
     M.state.pendingCompile = false
-    M.state.pendingReason = nil
     M.state.pendingFlags = nil
-    M.state.activeCallbacks = {}
-    M.state.pendingCallbacks = {}
     M.state.watchPaused = false
     M.state.isPlaying = false
     M.state.pendingAfterPlay = false
@@ -642,8 +602,8 @@ function M.compileForExportSync(cfg)
     return "TypeScript pre-export compilation failed:\n" .. trimmed
 end
 
-function M.forceFullCompileAsync(cfg, onDone)
-    return M.compileAsync(cfg, "force_full", onDone, { "--force" })
+function M.forceFullCompileAsync(cfg)
+    return M.compileAsync(cfg, { "--force" })
 end
 
 return M
