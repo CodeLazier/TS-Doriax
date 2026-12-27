@@ -141,7 +141,7 @@ pcall(Editor.on, "beforePlay", function(_, mode)
 end)
 
 pcall(Editor.on, "playStarted", function()
-    compiler.onPlayStarted(cfg)
+    compiler.onPlayStarted()
 end)
 
 pcall(Editor.on, "playStopped", function()

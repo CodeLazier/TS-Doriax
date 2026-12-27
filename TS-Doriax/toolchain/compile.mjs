@@ -695,7 +695,7 @@ function collectSourceSnapshot(sourceRootAbs, projectRoot, tsconfigAbs) {
     return files;
 }
 
-function snapshotsEqual(prevSources, currentSnapshot, projectRoot) {
+function snapshotsEqual(prevSources, currentSnapshot) {
     if (!prevSources || !currentSnapshot) return false;
     const prevKeys = Object.keys(prevSources).sort();
     const currKeys = Object.keys(currentSnapshot).sort();
@@ -715,7 +715,7 @@ function isManifestFresh(manifest, currentSnapshot, projectRoot, outDirAbs) {
     if (!manifest || manifest.ok !== true || !manifest.sources || !Array.isArray(manifest.generatedFiles)) {
         return false;
     }
-    if (!snapshotsEqual(manifest.sources, currentSnapshot, projectRoot)) {
+    if (!snapshotsEqual(manifest.sources, currentSnapshot)) {
         return false;
     }
     for (const relOut of manifest.generatedFiles) {
@@ -882,7 +882,7 @@ function runPostEmitBookkeeping({
     const postSnapshot = collectSourceSnapshot(sourceRootAbs, projectRoot, tsconfigAbs);
     const baseSnapshot = preSnapshot || postSnapshot;
     // Detect mid-compile edits (TOCTOU): never stamp newer uncompiled files as fresh in manifest.json.
-    const staleAfterEmit = Boolean(preSnapshot && !snapshotsEqual(preSnapshot, postSnapshot, projectRoot));
+    const staleAfterEmit = Boolean(preSnapshot && !snapshotsEqual(preSnapshot, postSnapshot));
 
     const manifest = {
         version: 2,
@@ -951,7 +951,7 @@ function runOnce(env, ctx) {
                 const prevManifest = readManifest(manifestPath);
                 const removed = cleanupStaleOutputs(prevManifest, new Set(), projectRoot, outDirAbs);
                 const postSnapshot = collectSourceSnapshot(sourceRootAbs, projectRoot, tsconfigAbs);
-                if (pass === 0 && !snapshotsEqual(preSnapshot, postSnapshot, projectRoot)) {
+                if (pass === 0 && !snapshotsEqual(preSnapshot, postSnapshot)) {
                     continue;
                 }
                 const durationMs = Date.now() - startMs;

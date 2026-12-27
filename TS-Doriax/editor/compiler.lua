@@ -254,7 +254,7 @@ function M.compileAsync(cfg, reason, onDone, extraFlags)
                 M.state.lastFileCount = tonumber(lastEvent.fileCount) or M.state.lastFileCount
                 M.state.lastEventTime = os.date("%H:%M:%S")
                 M.state.status = M.state.watchActive and "Watching (OK)" or "Up to date"
-                if cfg.showCompileLogs ~= false and reason ~= "after_play_check" then
+                if cfg.showCompileLogs ~= false then
                     Editor.log(string.format(
                         "TypeScript up to date (%d file(s), checked in %dms).",
                         M.state.lastFileCount,
@@ -398,7 +398,7 @@ function M.compileForPlay(cfg, mode)
     return nil
 end
 
-function M.onPlayStarted(_cfg)
+function M.onPlayStarted()
     if not workspace.isInitialized() then
         return
     end
@@ -433,9 +433,6 @@ function M.onPlayStopped(cfg)
     if hadPending then
         Editor.log("Play stopped. Auto-compiling modified TypeScript scripts...")
         M.compileAsync(cfg, "after_play", nil, needForce and { "--force" } or { "--compile-if-stale" })
-    else
-        -- Quietly catch any external edits (e.g. VS Code save during Play when watch was deduped/external).
-        M.compileAsync(cfg, "after_play_check", nil, { "--compile-if-stale" })
     end
 end
 
