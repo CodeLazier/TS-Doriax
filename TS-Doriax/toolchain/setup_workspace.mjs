@@ -4,8 +4,9 @@
  *
  * Pure native architecture (Doriax Editor script types):
  * - TypeScript sources live directly inside the project's Lua directory (e.g. `.` or `scripts/`).
- * - Transpiled `.lua`, `.lua.map`, and `doriax_tstl.lua` are written into the hidden
- *   `.doriax/scripts/` folder (`Editor.scriptOutputPath()`), keeping the Resources panel clean.
+ * - Transpiled `.lua`, `.lua.map`, and `doriax_tstl.lua` are written into the plugin's
+ *   dedicated hidden folder (`Editor.scriptOutputPath()`, e.g. `.doriax/scripts/TS_Doriax/`),
+ *   keeping the Resources panel clean.
  * - Writes root `tsconfig.json` (excluded from exports via `Editor.excludeFromExport`).
  * - Merges `.vscode/settings.json`, `.vscode/tasks.json`, and `.vscode/launch.json` without
  *   discarding Doriax Editor's existing C++ / DAP debug settings.
@@ -435,8 +436,9 @@ function readPluginVersion() {
     return "unknown";
 }
 
-function buildAgentsTsSection(pluginVersion) {
+function buildAgentsTsSection(pluginVersion, outDirRel) {
     const versionTag = pluginVersion && pluginVersion !== "unknown" ? `v${pluginVersion}` : "unknown";
+    const outLabel = normalizeRelDir(outDirRel || ".doriax/scripts/TS_Doriax");
     return [
         "<!-- BEGIN TS-DORIAX GENERATED CONTEXT -->",
         "<!-- This section is managed by the TS-Doriax plugin. Keep project-specific instructions outside these markers. -->",
@@ -447,8 +449,8 @@ function buildAgentsTsSection(pluginVersion) {
         "",
         "### Workflow & generated Lua",
         "- **Write TypeScript only**: Create and edit `.ts` files inside the project's Lua script directory (`luaDir` in `project.yaml`, e.g. `.` or `scripts/`).",
-        "- **Automatic transpilation**: While Doriax Editor is open, TS-Doriax runs a background incremental `--watch` daemon that automatically transpiles `.ts` sources into `.lua` (and `.lua.map` source maps when enabled) under `.doriax/scripts/`. Play (`beforePlay`) and Export (`beforeExport`) also enforce compilation before running or packaging.",
-        "- **Do not edit generated Lua**: Never manually edit `.lua`, `.lua.map`, or `doriax_tstl.lua` inside `.doriax/scripts/` — they are generated artifacts and will be overwritten on the next compile. If Watch Mode is temporarily paused by the user, remind them to resume Watch Mode or run **Compile Project** after editing `.ts` files.",
+        `- **Automatic transpilation**: While Doriax Editor is open, TS-Doriax runs a background incremental \`--watch\` daemon that automatically transpiles \`.ts\` sources into \`.lua\` (and \`.lua.map\` source maps when enabled) under \`${outLabel}/\`. Play (\`beforePlay\`) and Export (\`beforeExport\`) also enforce compilation before running or packaging.`,
+        `- **Do not edit generated Lua**: Never manually edit \`.lua\`, \`.lua.map\`, or \`doriax_tstl.lua\` inside \`${outLabel}/\` — they are generated artifacts and will be overwritten on the next compile. If Watch Mode is temporarily paused by the user, remind them to resume Watch Mode or run **Compile Project** after editing \`.ts\` files.`,
         "",
         "### Engine API declarations & references",
         "- **Doriax TypeScript API declarations** (consult these first for exact class names, methods, properties, and enums):",
@@ -471,18 +473,18 @@ function buildAgentsTsSection(pluginVersion) {
         "- **Runtime limitation**: Scripts execute inside Doriax's Lua 5.5 VM, not Node.js. Do not import Node.js built-in modules (`fs`, `path`, `http`, etc.) or browser DOM APIs; use Doriax APIs and pure TypeScript/TSTL-compatible modules.",
         "",
         "### Configuration & version control",
-        "- `tsconfig.json` at the project root configures TypeScript and TSTL (`rootDir` tracks `luaDir`, `outDir` targets `.doriax/scripts`, `tstl.luaTarget` is `\"5.5\"`, and `tstl.noResolvePaths` includes `\"doriax_tstl\"`). Do not break these managed paths; if `luaDir` in `project.yaml` changes, run **Sync / Update Workspace** or **Compile Project** in **TS-Doriax Settings**.",
+        `- \`tsconfig.json\` at the project root configures TypeScript and TSTL (\`rootDir\` tracks \`luaDir\`, \`outDir\` targets \`${outLabel}\`, \`tstl.luaTarget\` is \`"5.5"\`, and \`tstl.noResolvePaths\` includes \`"doriax_tstl"\`). Do not break these managed paths; if \`luaDir\` in \`project.yaml\` changes, run **Sync / Update Workspace** or **Compile Project** in **TS-Doriax Settings**.`,
         "- Commit `tsconfig.json`, `.ts-doriax/types/`, `.ts` sources, and `AGENTS.md`. Do not commit `.doriax/` or `.ts-doriax/` runtime caches (`manifest.json`, `watch.lock`, `compile.lock`, `play.lock`, `node_modules/`).",
         "",
         "<!-- END TS-DORIAX GENERATED CONTEXT -->",
     ].join("\n");
 }
 
-function upsertAgentsMd(projectRoot) {
+function upsertAgentsMd(projectRoot, outDirRel) {
     const agentsPath = join(projectRoot, "AGENTS.md");
     const beginMarker = "<!-- BEGIN TS-DORIAX GENERATED CONTEXT -->";
     const endMarker = "<!-- END TS-DORIAX GENERATED CONTEXT -->";
-    const section = buildAgentsTsSection(readPluginVersion());
+    const section = buildAgentsTsSection(readPluginVersion(), outDirRel);
 
     if (!existsSync(agentsPath)) {
         writeFileIfChanged(agentsPath, section + "\n");
@@ -724,7 +726,7 @@ function main() {
         ? isAbsolute(opts.outDir)
             ? resolve(opts.outDir)
             : resolve(projectRoot, opts.outDir)
-        : join(projectRoot, ".doriax", "scripts");
+        : join(projectRoot, ".doriax", "scripts", "TS_Doriax");
     const outDirRel = relPosix(projectRoot, outDirAbs) || ".";
 
     const luaDirAbs = resolve(projectRoot, luaDirRel);
@@ -771,7 +773,8 @@ function main() {
     // 3. Merge or create project-root tsconfig.json without overwriting user customizations
     const tsconfigAbs = join(projectRoot, "tsconfig.json");
     const relRootDir = luaDirRel === "." ? "." : "./" + luaDirRel;
-    const relOutDir = outDirRel.startsWith(".") ? outDirRel : "./" + outDirRel;
+    const relOutDir =
+        outDirRel.startsWith("./") || outDirRel.startsWith("../") ? outDirRel : "./" + outDirRel;
     const includeGlobs =
         luaDirRel === "."
             ? ["./**/*.ts", "./**/*.tsx", "./.ts-doriax/types/**/*.d.ts"]
@@ -951,7 +954,7 @@ function main() {
     appendGitignoreEntries(projectRoot);
 
     // 7. Create or update the TS-Doriax section in project root AGENTS.md (outside Doriax's markers)
-    upsertAgentsMd(projectRoot);
+    upsertAgentsMd(projectRoot, outDirRel);
 
     emitEvent({
         type: "setup",

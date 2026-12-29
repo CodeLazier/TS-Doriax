@@ -21,7 +21,17 @@ function M.scriptOutputPath()
             return util.toPosix(p)
         end
     end
-    return util.joinPath(M.projectPath(), ".doriax/scripts")
+    return util.joinPath(M.projectPath(), ".doriax/scripts/TS_Doriax")
+end
+
+function M.scriptOutputRelPath()
+    local outAbs = M.scriptOutputPath()
+    local proj = M.projectPath():gsub("/+$", "")
+    local prefix = proj .. "/"
+    if proj ~= "" and outAbs:sub(1, #prefix):lower() == prefix:lower() then
+        return outAbs:sub(#prefix + 1)
+    end
+    return outAbs
 end
 
 function M.setupScriptPath()

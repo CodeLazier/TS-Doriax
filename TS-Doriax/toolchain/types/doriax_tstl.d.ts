@@ -498,6 +498,7 @@ export enum Scaling {
     FITHEIGHT = 1,
     LETTERBOX = 2,
     CROP = 3,
+    EXPAND = 6,
     STRETCH = 4,
     NATIVE = 5,
 }
@@ -1293,6 +1294,11 @@ export class Body2D extends EntityHandle {
 export class Body2DComponent {
     numShapes: number;
     type: BodyType;
+    linearDamping: number;
+    angularDamping: number;
+    gravityScale: number;
+    fixedRotation: boolean;
+    bullet: boolean;
     affectedByWind: boolean;
     windDrag: number;
     windLift: number;
@@ -1389,6 +1395,8 @@ export class Body3DComponent {
     type: BodyType;
     motionQuality: Body3DMotionQuality;
     gravityFactor: number;
+    friction: number;
+    restitution: number;
     buoyancy: number;
     waterDrag: number;
     waterAngularDrag: number;
@@ -2495,9 +2503,15 @@ export class InstancedMeshComponent {
 }
 
 /** @customConstructor Joint2D */
-export class Joint2D {
+export class Joint2D extends EntityHandle {
     constructor(scene: Scene);
     constructor(scene: Scene, entity: number);
+    limitsEnabled: boolean;
+    readonly limitsMin: number;
+    readonly limitsMax: number;
+    motorEnabled: boolean;
+    motorTargetVelocity: number;
+    motorMaxForce: number;
     setDistanceJoint(bodyA: number, bodyB: number): void;
     setDistanceJoint(bodyA: number, bodyB: number, worldAnchorOnBodyA: Vector2, worldAnchorOnBodyB: Vector2, rope: boolean): void;
     setRevoluteJoint(bodyA: number, bodyB: number, worldAnchor: Vector2): void;
@@ -2507,6 +2521,8 @@ export class Joint2D {
     setWeldJoint(bodyA: number, bodyB: number, worldAnchor: Vector2): void;
     setMotorJoint(bodyA: number, bodyB: number): void;
     getType(): Joint2DType;
+    setLimits(limitsMin: number, limitsMax: number): void;
+    getCurrentPosition(): number;
     getJoint2DComponent(): Joint2DComponent;
 }
 
@@ -2521,11 +2537,18 @@ export class Joint2DComponent {
     target: Vector2;
     autoAnchors: boolean;
     rope: boolean;
+    limitsEnabled: boolean;
+    limitsMin: number;
+    limitsMax: number;
+    motorEnabled: boolean;
+    motorTargetVelocity: number;
+    motorMaxForce: number;
     needUpdateJoint: boolean;
+    needUpdateMotor: boolean;
 }
 
 /** @customConstructor Joint3D */
-export class Joint3D {
+export class Joint3D extends EntityHandle {
     constructor(scene: Scene);
     constructor(scene: Scene, entity: number);
     motorState: Joint3DMotorState;
@@ -4168,6 +4191,7 @@ export class Ray {
     getPoint(distance: number): Vector3;
     intersects(box: AABB): RayReturn;
     intersects(obb: OBB): RayReturn;
+    intersects(sphere: Sphere): RayReturn;
     intersects(plane: Plane): RayReturn;
     intersects(body: Body2D): RayReturn;
     intersects(body: Body2D, shape: number): RayReturn;
@@ -4945,6 +4969,7 @@ export class Terrain extends Mesh {
     resolution: number;
     textureBaseTiles: number;
     textureDetailTiles: number;
+    baseBlendHeight: number;
     rootGridSize: number;
     levels: number;
     setHeightMap(path: string): void;
@@ -4981,6 +5006,7 @@ export class TerrainComponent {
     maxHeight: number;
     textureBaseTiles: number;
     textureDetailTiles: number;
+    baseBlendHeight: number;
     autoSetRanges: boolean;
     ranges: number[];
     resolution: number;
@@ -5062,6 +5088,7 @@ export class Text extends UILayout {
     shader: string;
     pivotBaseline: boolean;
     pivotCentered: boolean;
+    createText(): boolean;
     setFixedSize(fixedSize: boolean): void;
     setFont(font: string): void;
     setFont(index: number, font: string): void;
@@ -5306,6 +5333,9 @@ export class TileData {
     position: Vector2;
     width: number;
     height: number;
+    flipH: boolean;
+    flipV: boolean;
+    flipD: boolean;
 }
 
 /** @customConstructor TileRectData */
@@ -5335,6 +5365,9 @@ export class Tilemap extends Mesh {
     clearRects(): void;
     getRect(id: number): TileRectData;
     getRect(name: string): TileRectData;
+    setRectAnimation(rectId: number, frames: number[], framesTime: number[]): void;
+    setRectAnimation(rectId: number, startFrame: number, endFrame: number, interval: number): void;
+    removeRectAnimation(rectId: number): void;
     addTile(id: number, name: string, rectId: number, position: Vector2, width: number, height: number): void;
     addTile(name: string, rectId: number, position: Vector2, width: number, height: number): void;
     addTile(rectId: number, position: Vector2, width: number, height: number): void;
@@ -5345,6 +5378,7 @@ export class Tilemap extends Mesh {
     clearTiles(): void;
     getTile(id: number): TileData;
     getTile(name: string): TileData;
+    setTileFlip(id: number, flipH: boolean, flipV: boolean, flipD: boolean): void;
     getWidth(): number;
     getHeight(): number;
     clearAll(): void;
@@ -5547,11 +5581,12 @@ export class UISystem extends SubSystem {
     getSelectedText(entity: number): string;
     eventOnCharInput(input: string): boolean;
     eventOnKeyDown(key: number, repeat_: boolean, mods: number): boolean;
-    eventOnPointerDown(x: number, y: number): boolean;
-    eventOnPointerUp(x: number, y: number): boolean;
-    eventOnPointerMove(x: number, y: number): boolean;
+    eventOnPointerDown(x: number, y: number, pointer?: number): boolean;
+    eventOnPointerUp(x: number, y: number, pointer?: number): boolean;
+    eventOnPointerMove(x: number, y: number, pointer?: number): boolean;
     eventOnPointerScroll(x: number, y: number, xoffset: number, yoffset: number): boolean;
-    eventOnPointerLeave(): void;
+    eventOnPointerLeave(pointer?: number): void;
+    eventOnPointerCancel(pointer: number): void;
     eventOnNavigate(direction: NavigationDirection): boolean;
     eventOnSubmitDown(): boolean;
     eventOnSubmitUp(): boolean;

@@ -87,7 +87,7 @@ function M.runSetup(cfg, opts)
         M.refreshSummary(true)
         if ok then
             uiState.message = "TS-Doriax workspace is ready. Create .ts scripts from Resources -> New -> TypeScript or Add Script."
-            Editor.log("TS-Doriax workspace initialized (luaDir=" .. tostring(uiState.engineLuaDir) .. ", out=.doriax/scripts).")
+            Editor.log("TS-Doriax workspace initialized (luaDir=" .. tostring(uiState.engineLuaDir) .. ", out=" .. workspace.scriptOutputRelPath() .. ").")
             if not wasInitialized then
                 compiler.startWatch(cfg, false)
             else
@@ -270,7 +270,7 @@ local function drawMainWindow(cfg)
     UI.text("Workspace: " .. (initialized and "Initialized" or "Not initialized"))
     UI.text("Toolchain: " .. tostring(tcStatus.label))
     UI.text("Compiler:  " .. tostring(cstate.status))
-    UI.textDisabled("Src map: " .. tostring(uiState.engineLuaDir) .. "  ->  .doriax/scripts")
+    UI.textDisabled("Src map: " .. tostring(uiState.engineLuaDir) .. "  ->  " .. workspace.scriptOutputRelPath())
     if cstate.lastEventTime ~= "" then
         UI.textDisabled(string.format(
             "Last build %s: %d file(s), %dms, %d error(s)",

@@ -1,6 +1,6 @@
 -- TS-Doriax: pure native TypeScriptToLua integration for Doriax Editor.
--- Relies on Doriax's native script types, hidden `.doriax/scripts` output, built-in
--- syntax highlighting & breakpoints, `beforePlay` async build gate, and `beforeExport` verification.
+-- Relies on Doriax's native script types, per-plugin hidden script output (`Editor.scriptOutputPath()`),
+-- built-in syntax highlighting & breakpoints, `beforePlay` async build gate, and `beforeExport` verification.
 
 local config = require("config")
 local workspace = require("workspace")

@@ -5,14 +5,14 @@
  * Features:
  * - Resolves bundled TypeScript & TypeScriptToLua from <plugin>/.toolchain/node_modules
  *   (with fallbacks to global plugin library and project-local node_modules).
- * - Compiles TypeScript scripts in the project's Lua directory into the hidden
- *   `.doriax/scripts/` folder (`Editor.scriptOutputPath()`), with standard v3 `.lua.map`
- *   source maps for native Doriax Code Editor & VS Code DAP debugging.
+ * - Compiles TypeScript scripts in the project's Lua directory into the plugin's
+ *   dedicated hidden folder (`Editor.scriptOutputPath()`, e.g. `.doriax/scripts/TS_Doriax/`),
+ *   with standard v3 `.lua.map` source maps for native Doriax Code Editor & VS Code DAP debugging.
  * - Persistent `--watch` daemon built on ts.createWatchCompilerHost + tstl.Transpiler
  *   with cross-process atomic locks (`.ts-doriax/watch.lock`, `.ts-doriax/compile.lock`)
  *   and Play-session write protection (`.ts-doriax/play.lock`).
  * - Fast `--compile-if-stale` freshness verification for `beforePlay` and `beforeExport`.
- * - Keeps `.doriax/scripts/doriax_tstl.lua` synchronized automatically.
+ * - Keeps `<outDir>/doriax_tstl.lua` synchronized automatically.
  * - Emits single-line JSON events prefixed with "__TS_DORIAX_EVENT__ " for Editor.run onLine parsing.
  */
 
@@ -350,9 +350,11 @@ function resolveToolchainPackages(projectRoot) {
     return null;
 }
 
-function syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, currentLuaDirRel, outDirRel) {
+function syncManagedTsConfigIfDrifted(projectRoot, tsconfigAbs, currentLuaDirRel, outDirRel) {
     if (!tsconfigAbs || !existsSync(tsconfigAbs)) return false;
     const expectedRootDir = currentLuaDirRel === "." ? "." : "./" + currentLuaDirRel;
+    const expectedOutDir =
+        outDirRel.startsWith("./") || outDirRel.startsWith("../") ? outDirRel : "./" + outDirRel;
     const expectedInclude =
         currentLuaDirRel === "."
             ? ["./**/*.ts", "./**/*.tsx", "./.ts-doriax/types/**/*.d.ts"]
@@ -377,6 +379,19 @@ function syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, currentLuaDirRel,
     // Respect user-customized rootDir if it differs from both target and last plugin-managed value.
     if (currRootNorm !== expectedRootNorm && (prevRootNorm === null || currRootNorm === prevRootNorm)) {
         co.rootDir = expectedRootDir;
+        changed = true;
+    }
+
+    // Migrate managed outDir seamlessly (e.g. legacy `.doriax/scripts` -> `.doriax/scripts/TS_Doriax`)
+    // without overwriting an explicit user-customized outDir.
+    const currOutNorm = normalizeRelDir(co.outDir || "");
+    const expectedOutNorm = normalizeRelDir(expectedOutDir);
+    const prevOutNorm = prevManaged.outDir !== undefined ? normalizeRelDir(prevManaged.outDir) : null;
+    if (
+        currOutNorm !== expectedOutNorm &&
+        (prevOutNorm === null || currOutNorm === prevOutNorm || currOutNorm === ".doriax/scripts")
+    ) {
+        co.outDir = expectedOutDir;
         changed = true;
     }
 
@@ -405,6 +420,7 @@ function syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, currentLuaDirRel,
         meta.managedTsConfig = {
             ...prevManaged,
             rootDir: expectedRootDir,
+            outDir: expectedOutDir,
             include: expectedInclude,
         };
         writeFileAtomic(metaPath, JSON.stringify(meta, null, 2) + "\n");
@@ -549,6 +565,9 @@ function snapshotsEqual(prevSources, currentSnapshot) {
 
 function isManifestFresh(manifest, currentSnapshot, projectRoot, outDirAbs) {
     if (!manifest || manifest.ok !== true || !manifest.sources || !Array.isArray(manifest.generatedFiles)) {
+        return false;
+    }
+    if (manifest.outDir && normalizeRelDir(manifest.outDir) !== normalizeRelDir(relPosix(projectRoot, outDirAbs))) {
         return false;
     }
     if (!snapshotsEqual(manifest.sources, currentSnapshot)) {
@@ -943,7 +962,7 @@ function runWatch(env, ctx) {
                 const lock = acquireCompileLock(projectRoot, "luadir-sync", 5000);
                 if (!lock.acquired) return;
                 try {
-                    if (syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, liveLuaDir, outDirRel)) {
+                    if (syncManagedTsConfigIfDrifted(projectRoot, tsconfigAbs, liveLuaDir, outDirRel)) {
                         ctx.sourceRootAbs = nextRoot;
                         emitEvent({ type: "luadir_changed", luaDir: liveLuaDir });
                     }
@@ -1261,7 +1280,7 @@ function main() {
             : resolve(projectRoot, opts.outDir)
         : meta.outDir
           ? resolve(projectRoot, meta.outDir)
-          : join(projectRoot, ".doriax", "scripts");
+          : join(projectRoot, ".doriax", "scripts", "TS_Doriax");
     const outDirRel = relPosix(projectRoot, outDirAbs);
     const manifestPath = join(projectRoot, ".ts-doriax", "manifest.json");
     const tsconfigAbs = locateTsConfig(projectRoot, opts, meta);
@@ -1291,7 +1310,7 @@ function main() {
         const initLock = acquireCompileLock(projectRoot, "watch-init", 5000);
         if (initLock.acquired) {
             try {
-                syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
+                syncManagedTsConfigIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
             } finally {
                 initLock.release();
             }
@@ -1318,7 +1337,7 @@ function main() {
 
     let exitCode = 0;
     try {
-        const configDrifted = syncTsConfigLuaDirIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
+        const configDrifted = syncManagedTsConfigIfDrifted(projectRoot, tsconfigAbs, luaDirRel, outDirRel);
 
         if (opts.compileIfStale && !configDrifted && !opts.force) {
             const freshStartMs = Date.now();

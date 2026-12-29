@@ -48,20 +48,8 @@ export = new $NAME()%s
 ]], s, s, s, s, s, s, s, s, s, s, s, s, s, s)
 end
 
-local function inferClassName(tsProjRel)
-    local absPath = util.joinPath(workspace.projectPath(), tsProjRel)
-    local content = util.readFile(absPath)
-    if content then
-        local cls = content:match("class%s+([A-Za-z_][%w_]*)%s+implements%s+LuaScript")
-            or content:match("class%s+([A-Za-z_][%w_]*)")
-        if cls then
-            return util.sanitizeIdentifier(cls, "NewScript")
-        end
-    end
-    return util.sanitizeIdentifier(util.stripExtension(util.basename(tsProjRel)), "NewScript")
-end
-
 -- Native drop helper: attaches .ts files directly via Doriax's PluginScripts support.
+-- Matches Doriax's native ScriptCreateDialog/rename convention: class_name follows the file stem.
 function M.attachTsToEntity(tsProjRel, sceneId, entityId)
     local lower = util.toPosix(tsProjRel):lower()
     if lower:match("%.d%.ts$") or not lower:match("%.ts$") then
@@ -79,7 +67,7 @@ function M.attachTsToEntity(tsProjRel, sceneId, entityId)
         end
     end
 
-    local className = inferClassName(norm)
+    local className = util.sanitizeIdentifier(util.stripExtension(util.basename(norm)), "NewScript")
     local args = {
         type = "lua",
         path = norm,
